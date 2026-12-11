@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -79,6 +80,7 @@ import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.MediaItem
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
+import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.components.BaseTooltip
 import java.time.format.DateTimeFormatter
 
@@ -222,8 +224,12 @@ fun GalleryScreen(
             Column(
                 modifier = Modifier.padding(innerPadding).fillMaxSize()
             ) {
-                if (galleryUiState.value.syncInProgress) {
-                    SyncInProgressCard()
+                if (galleryUiState.value.hasActiveWork) {
+                    WorkInProgressCard(
+                        syncState = galleryUiState.value.syncState,
+                        uploadState = galleryUiState.value.uploadState,
+                        onCancelClicked = { galleryViewModel.cancelActiveWork() }
+                    )
                 }
                 GalleryGrid(
                     galleryUiState = galleryUiState.value,
@@ -591,14 +597,37 @@ fun FabButtonsColumn(
     }
 }
 @Composable
-fun SyncInProgressCard(
+fun WorkInProgressCard(
+    syncState: WorkState,
+    uploadState: WorkState,
+    onCancelClicked: () -> Unit,
     modifier: Modifier = Modifier
-){
+) {
+    val isSyncActive = syncState != WorkState.IDLE
+    val isUploadActive = uploadState != WorkState.IDLE
+    val isAnyRunning = syncState == WorkState.RUNNING || uploadState == WorkState.RUNNING
+    val messageRes = when {
+        isSyncActive && isUploadActive -> {
+            if (isAnyRunning) R.string.sync_and_upload_in_progress_card_msg
+            else R.string.sync_and_upload_queued_card_msg
+        }
+        isSyncActive -> {
+            if (syncState == WorkState.RUNNING) R.string.sync_in_progress_card_msg
+            else R.string.sync_queued_card_msg
+        }
+        else -> {
+            if (uploadState == WorkState.RUNNING) R.string.upload_in_progress_card_msg
+            else R.string.upload_queued_card_msg
+        }
+    }
+
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(8.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -607,11 +636,22 @@ fun SyncInProgressCard(
                 .fillMaxWidth()
                 .padding(8.dp)
         ) {
-            CircularProgressIndicator()
+            if (isAnyRunning) {
+                CircularProgressIndicator()
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.outline_schedule_24),
+                    contentDescription = null
+                )
+            }
             Text(
-                text = "Synchronization in progress, this might take a while...",
-                style = MaterialTheme.typography.bodyLarge
+                text = stringResource(messageRes),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f)
             )
+            TextButton(onClick = onCancelClicked) {
+                Text(text = stringResource(R.string.cancel_btn))
+            }
         }
     }
 }
@@ -650,5 +690,35 @@ private fun GalleryTopBarPreview(){
         scrollBehavior = scrollBehavior,
         uiState = GalleryUiState(serverConnectionStatus = ServerConnectionStatus.CONNECTED),
         onServerCheckClick = {}
+    )
+}
+
+@Preview
+@Composable
+private fun WorkInProgressCardSyncPreview() {
+    WorkInProgressCard(
+        syncState = WorkState.RUNNING,
+        uploadState = WorkState.IDLE,
+        onCancelClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun WorkInProgressCardUploadPreview() {
+    WorkInProgressCard(
+        syncState = WorkState.IDLE,
+        uploadState = WorkState.RUNNING,
+        onCancelClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun WorkInProgressCardQueuedPreview() {
+    WorkInProgressCard(
+        syncState = WorkState.IDLE,
+        uploadState = WorkState.QUEUED,
+        onCancelClicked = {}
     )
 }

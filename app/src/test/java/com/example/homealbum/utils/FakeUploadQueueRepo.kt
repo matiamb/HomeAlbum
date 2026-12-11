@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 class FakeUploadQueueRepo : UploadQueueRepository {
+    var resetInProgressCalledWith: UploadStatus? = null
     override val uploadInfo: Flow<List<FileUploadInfo>> = flowOf(listOf(
         FileUploadInfo(mockk<Uri>(), UploadStatus.PENDING),
         FileUploadInfo(mockk<Uri>(), UploadStatus.PENDING),
@@ -102,7 +103,7 @@ class FakeUploadQueueRepo : UploadQueueRepository {
 
     }
 
-    override suspend fun restoreStatusAutoUploadCancelled(status: UploadStatus) {
-
+    override suspend fun resetInProgressUploads(status: UploadStatus) {
+        resetInProgressCalledWith = status
     }
 }

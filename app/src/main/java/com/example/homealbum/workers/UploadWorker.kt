@@ -20,6 +20,7 @@ import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
+import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import com.example.homealbum.HomeAlbumApplication
 import com.example.homealbum.MainActivity
@@ -43,6 +44,10 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
     private val uploadQueueRepository = (context as HomeAlbumApplication).container.uploadQueueRepository
     private val offlinePhotoRepository = (context as HomeAlbumApplication).container.offlinePhotoRepository
     private val settingsRepository = (context as HomeAlbumApplication).container.offlineSettingsRepository
+    private val isCancelledByApp: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP
+
     @RequiresApi(Build.VERSION_CODES.Q)
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     override suspend fun doWork(): Result {
@@ -73,7 +78,7 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
         var tempSuccessFiles = 0
         var statusChanged = false
         if (uriList.isEmpty()){
-            makeNotification(applicationContext,
+            UploadNotificationHelper.showUploadNotification(applicationContext,
                 applicationContext.getString(R.string.all_up_to_date_autoupload_worker_notification),
                 NOTIFICATION_ID)
             return Result.success()
@@ -85,11 +90,20 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
         }
         //setForeground(getForegroundInfo())
         if (jobType == AUTOMATIC_UPLOAD_TAG){
-            makeNotification(applicationContext, applicationContext.getString(R.string.starting_upload), NOTIFICATION_ID)
+            UploadNotificationHelper.showUploadNotification(
+                applicationContext,
+                applicationContext.getString(R.string.starting_upload),
+                NOTIFICATION_ID,
+                showProgress = true
+            )
         }
         for ((uri1, fileHash) in uriList){
             if (isStopped){
-                return Result.retry()
+                return if (isCancelledByApp) {
+                    Result.failure()
+                } else {
+                    Result.retry()
+                }
             }
             uploadQueueRepository.updateMediaItemStatus(uri = uri1.toUri(), status = UploadStatus.UPLOADING, workerId = workerId)
             statusChanged = false
@@ -103,47 +117,71 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
                     uploadQueueRepository.updateMediaItemStatus(uri = uri1.toUri(), status = UploadStatus.UPLOADED, fileHash = serverResponse.fileHash, workerId = workerId)
                     statusChanged = true
                     tempSuccessFiles++
-                    makeNotification(
-                        applicationContext,
-                        "$tempSuccessFiles of $tempTotalFiles uploaded",
-                        notificationId,
-                        true)
+                    if (!isStopped){
+                        UploadNotificationHelper.showUploadNotification(
+                            applicationContext,
+                            "$tempSuccessFiles of $tempTotalFiles uploaded",
+                            notificationId,
+                            true
+                        )
+                    }
                 } else {
-                    makeNotification(applicationContext,
-                        applicationContext.getString(R.string.file_could_not_be_uploaded) + "${serverResponse.serverResponse!!.errorBody()?.string()}",
-                        notificationId,
-                        true)
+                    if (!isStopped){
+                        UploadNotificationHelper.showUploadNotification(
+                            applicationContext,
+                            applicationContext.getString(R.string.file_could_not_be_uploaded) + "${
+                                serverResponse.serverResponse!!.errorBody()?.string()
+                            }",
+                            notificationId,
+                            true
+                        )
+                    }
                     uploadQueueRepository.updateMediaItemStatus(uri = uri1.toUri(), status = UploadStatus.FAILED,workerId = workerId)
                     statusChanged = true
                 }
             } catch (e: IOException){
+                if (isStopped && isCancelledByApp) {
+                    return Result.failure()
+                }
                 uploadQueueRepository.updateMediaItemStatus(uri1.toUri(), UploadStatus.PENDING, workerId = workerId)
                 statusChanged = true
                 return Result.retry()
             } finally {
-                if (!statusChanged){
-                    withContext(NonCancellable){
-                        withTimeoutOrNull(1000.milliseconds){
-                            val targetStatus = if (isStopped) UploadStatus.PENDING else UploadStatus.FAILED
+                if (!statusChanged) {
+                    withContext(NonCancellable) {
+                        withTimeoutOrNull(1000.milliseconds) {
+                            val targetStatus = when {
+                                isStopped && isCancelledByApp ->
+                                    UploadStatus.NOT_UPLOADED
+                                isStopped -> UploadStatus.PENDING
+                                else -> UploadStatus.FAILED
+                            }
                             uploadQueueRepository.updateMediaItemStatus(uri1.toUri(), targetStatus, workerId = workerId)
                         }
                     }
                 }
-                if (isStopped){
-                    NotificationManagerCompat.from(applicationContext).cancel(notificationId)
+                if (isStopped) {
+                    if (!isCancelledByApp ||
+                        notificationId == UploadNotificationHelper.NOTIFICATION_ID_FOREGROUND
+                    ) {
+                        NotificationManagerCompat.from(applicationContext).cancel(notificationId)
+                    }
                 }
             }
+        }
+        if (isStopped) {
+            return Result.failure()
         }
         val totalFiles = uploadQueueRepository.getMediaItemsByWorker(workerId)
         val successFiles = uploadQueueRepository.getPendingUploads(UploadStatus.UPLOADED, workerId)
         return if(totalFiles.isNotEmpty() && successFiles.size.toDouble()/totalFiles.size.toDouble() >= 0.5){
-            makeNotification(
+            UploadNotificationHelper.showUploadNotification(
                 context = applicationContext,
                 message = "Upload completed: ${successFiles.size} of ${totalFiles.size} uploaded",
                 notificationId = NOTIFICATION_ID)
             Result.success()
         } else {
-            makeNotification(
+            UploadNotificationHelper.showUploadNotification(
                 context = applicationContext,
                 message = "Warning. Only ${successFiles.size} of ${totalFiles.size} uploaded",
                 notificationId = NOTIFICATION_ID)
@@ -156,45 +194,8 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
     override suspend fun getForegroundInfo(): ForegroundInfo {
         return ForegroundInfo(
             NOTIFICATION_ID_FOREGROUND,
-            makeNotification(applicationContext, "Upload in progress", NOTIFICATION_ID_FOREGROUND, true),
+            UploadNotificationHelper.showUploadNotification(applicationContext, "Upload in progress", NOTIFICATION_ID_FOREGROUND, true),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
-    }
-
-    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
-    fun makeNotification(context: Context, message: String?, notificationId: Int, showProgress: Boolean = false): Notification{
-        val name = context.getString(R.string.upload_notification_channel_name)
-        val description = context.getString(R.string.upload_notification_channel_description)
-        val importance = NotificationManager.IMPORTANCE_HIGH
-        val channel = NotificationChannel("Upload_notifications", name, importance)
-        channel.description = description
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager?
-        notificationManager?.createNotificationChannel(channel)
-
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
-        val builder = NotificationCompat.Builder(context, "Upload_notifications")
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(context.getString(R.string.upload_status_notification_title))
-            .setOnlyAlertOnce(true)
-            .setContentText(message)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(!showProgress)
-        val notification = if (showProgress){
-                builder.setProgress(0,0, true)
-                    .build()
-            } else {
-                builder.build()
-            }
-        NotificationManagerCompat.from(context).notify(notificationId, notification)
-        return notification
     }
 }

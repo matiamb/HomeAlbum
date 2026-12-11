@@ -24,9 +24,11 @@ import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
+import com.example.homealbum.model.WorkState
 import com.example.homealbum.workers.DeleteScheduler
 import com.example.homealbum.workers.SyncScheduler
 import com.example.homealbum.workers.UploadScheduler
+import com.example.homealbum.workers.WorkCancellationManager
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
@@ -44,7 +46,8 @@ class GalleryViewModel(
     private val uploadQueueRepository: UploadQueueRepository,
     private val uploadScheduler: UploadScheduler,
     private val deleteScheduler: DeleteScheduler,
-    private val syncScheduler: SyncScheduler
+    private val syncScheduler: SyncScheduler,
+    private val workCancellationManager: WorkCancellationManager
 ) : ViewModel() {
 
     private val _galleryUiState = MutableStateFlow(GalleryUiState())
@@ -209,11 +212,27 @@ class GalleryViewModel(
             uploadQueueRepository.deleteMediaItemFromDb(uriSet)
         }
     }
-    private fun observeSyncStatus(){
+    fun cancelActiveWork(){
         viewModelScope.launch {
-            syncScheduler.syncStatus.collect {
+            val hadActiveUpload = _galleryUiState.value.uploadInProgress
+            workCancellationManager.cancelSyncAndUpload(
+                showUploadCancelledNotification = hadActiveUpload
+            )
+        }
+    }
+    private fun observeWorkStatus(){
+        viewModelScope.launch {
+            combine(
+                syncScheduler.syncStatus,
+                uploadScheduler.uploadStatus
+            ) { syncState, uploadState ->
+                syncState to uploadState
+            }.collect { (syncState, uploadState) ->
                 _galleryUiState.update { state ->
-                    state.copy(syncInProgress = it)
+                    state.copy(
+                        syncState = syncState,
+                        uploadState = uploadState
+                    )
                 }
             }
         }
@@ -237,7 +256,7 @@ class GalleryViewModel(
         }
     }
     init {
-        observeSyncStatus()
+        observeWorkStatus()
         observeUpload()
         viewModelScope.launch {
             combine(
@@ -272,7 +291,8 @@ class GalleryViewModel(
                     uploadQueueRepository,
                     application.container.uploadScheduler,
                     application.container.deleteScheduler,
-                    application.container.syncScheduler
+                    application.container.syncScheduler,
+                    application.container.workCancellationManager
                     )
             }
         }

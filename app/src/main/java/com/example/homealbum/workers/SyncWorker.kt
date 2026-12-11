@@ -15,6 +15,7 @@ class SyncWorker(context: Context, workerParams: WorkerParameters) : CoroutineWo
         try {
             val uriList = uploadQueueRepository.getAllUris()
             uriList.forEach { uri ->
+                if (isStopped) return Result.failure()
                 val hash = photoRepository.getFileHash(uri)
                 if (hash != null){
                     uploadQueueRepository.updateFileHash(uri, hash)
@@ -26,6 +27,7 @@ class SyncWorker(context: Context, workerParams: WorkerParameters) : CoroutineWo
             if (hashList.isEmpty()){
                 return Result.success()
             }
+            if (isStopped) return Result.failure()
             val missingHashes = photoRepository.syncMediaFiles(hashList)
             if (missingHashes.isNotEmpty()){
                 uploadQueueRepository.updateMediaItemStatusByHash(

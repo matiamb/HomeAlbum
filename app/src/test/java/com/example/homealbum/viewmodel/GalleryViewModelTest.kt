@@ -8,17 +8,20 @@ import com.example.homealbum.data.ImageScreenRepository
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadResult
 import com.example.homealbum.model.UploadStatus
+import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.GalleryViewModel
 import com.example.homealbum.utils.FakeCoordinatorScheduler
 import com.example.homealbum.utils.FakePhotoRepository
 import com.example.homealbum.utils.FakeSettingsRepository
 import com.example.homealbum.utils.FakeSyncScheduler
 import com.example.homealbum.utils.FakeUploadQueueRepo
+import com.example.homealbum.utils.FakeWorkCancellationManager
 import com.example.homealbum.workers.DeleteScheduler
 import com.example.homealbum.workers.UploadScheduler
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -82,6 +85,10 @@ class FakeUploadScheduler() : UploadScheduler {
     var scheduledUri: Uri? = null
     var scheduledUriSet: Set<Uri> = emptySet()
     var fakeAllowUploadMobilData = false
+    var cancelAllUploadsCalled = false
+    val uploadStatusFlow = MutableStateFlow(WorkState.IDLE)
+    override val uploadStatus: Flow<WorkState> = uploadStatusFlow
+
     override fun scheduleUpload(
         uriList: Set<Uri>,
         workerId: String,
@@ -98,6 +105,10 @@ class FakeUploadScheduler() : UploadScheduler {
 
     override fun buildRequest(workerId: String): OneTimeWorkRequest {
         TODO("Not yet implemented")
+    }
+
+    override fun cancelAllUploads() {
+        cancelAllUploadsCalled = true
     }
 
 }
@@ -121,6 +132,7 @@ class GalleryViewModelTest {
     private lateinit var fakeDeleteScheduler: FakeDeleteScheduler
     private lateinit var fakeUploadQueueRepo: FakeUploadQueueRepo
     private lateinit var fakeSyncScheduler: FakeSyncScheduler
+    private lateinit var fakeWorkCancellationManager: FakeWorkCancellationManager
     @Before
     fun setup(){
         fakePhotoRepository = FakePhotoRepository()
@@ -130,13 +142,15 @@ class GalleryViewModelTest {
         fakeDeleteScheduler = FakeDeleteScheduler()
         fakeUploadQueueRepo = FakeUploadQueueRepo()
         fakeSyncScheduler = FakeSyncScheduler()
+        fakeWorkCancellationManager = FakeWorkCancellationManager()
         galleryViewModelTest = GalleryViewModel(
             photosRepo = fakePhotoRepository,
             settingsRepository = fakeSettingsRepository,
             uploadScheduler = fakeUploadScheduler,
             deleteScheduler = fakeDeleteScheduler,
             uploadQueueRepository = fakeUploadQueueRepo,
-            syncScheduler = fakeSyncScheduler
+            syncScheduler = fakeSyncScheduler,
+            workCancellationManager = fakeWorkCancellationManager
         )
     }
     @OptIn(ExperimentalCoroutinesApi::class)
