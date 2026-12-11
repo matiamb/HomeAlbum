@@ -24,6 +24,7 @@ import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
+import com.example.homealbum.model.WorkState
 import com.example.homealbum.workers.DeleteScheduler
 import com.example.homealbum.workers.SyncScheduler
 import com.example.homealbum.workers.UploadScheduler
@@ -213,7 +214,7 @@ class GalleryViewModel(
         viewModelScope.launch {
             syncScheduler.syncStatus.collect {
                 _galleryUiState.update { state ->
-                    state.copy(syncInProgress = it)
+                    state.copy(syncInProgress = it != WorkState.IDLE)
                 }
             }
         }

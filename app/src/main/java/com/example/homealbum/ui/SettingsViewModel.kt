@@ -125,7 +125,7 @@ class SettingsViewModel(
                 scheduleAutoUpload()
             } else {
                 coordinatorUploadScheduler.cancelCoordinator()
-                uploadQueueRepository.restoreStatusAutoUploadCancelled(UploadStatus.NOT_UPLOADED)
+                uploadQueueRepository.resetInProgressUploads(UploadStatus.NOT_UPLOADED)
             }
         }
     }
