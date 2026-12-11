@@ -47,6 +47,9 @@ class FakeSettingsRepository : SettingsRepository{
         _userSettingsFlow.value = _userSettingsFlow.value.copy(
             isBackupEnabled = isBackupEnabled
         )
+        if (!isBackupEnabled) {
+            _serverConnectionFlow.value = ServerConnectionStatus.FAILED
+        }
     }
 
     override suspend fun checkServerConnection(serverIp: String): Response<ResponseBody> {

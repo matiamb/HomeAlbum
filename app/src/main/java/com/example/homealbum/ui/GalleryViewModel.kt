@@ -240,14 +240,21 @@ class GalleryViewModel(
         observeSyncStatus()
         observeUpload()
         viewModelScope.launch {
-            settingsRepository.serverConnectionFlow.collect {status ->
+            combine(
+                settingsRepository.userSettingsFlow,
+                settingsRepository.serverConnectionFlow
+            ) { settings, status ->
+                if (settings.isBackupEnabled) status else ServerConnectionStatus.FAILED
+            }.collect { status ->
                 _galleryUiState.update {
-                    it.copy(serverConnectionStatus = status)
+                    it.copy(
+                        serverConnectionStatus = status
+                    )
                 }
             }
         }
         viewModelScope.launch {
-            userSettings.first { it.serverIp.isNotBlank() }
+            userSettings.first { it.serverIp.isNotBlank() && it.isBackupEnabled }
             checkServerConnection()
         }
         loadPhotos()

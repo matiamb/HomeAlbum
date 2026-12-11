@@ -398,4 +398,20 @@ class GalleryViewModelTest {
             assertFalse(fakeUploadScheduler.scheduledUriSet.contains(fakePhotoRepository.media2.uri))
         }
     }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun backupDisabled_whileServerConnected_galleryServerConnectionStatusBecomesFailed(){
+        runTest {
+            fakeSettingsRepository.setServerIp("testIp")
+            fakeSettingsRepository.connectionSuccessful = true
+            fakeSettingsRepository.shouldThrowException = false
+            galleryViewModelTest.checkServerConnection()
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.CONNECTED, galleryViewModelTest.galleryUiState.value.serverConnectionStatus)
+
+            fakeSettingsRepository.saveBackupEnabled(false)
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.FAILED, galleryViewModelTest.galleryUiState.value.serverConnectionStatus)
+        }
+    }
 }
