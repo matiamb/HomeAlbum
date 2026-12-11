@@ -44,8 +44,11 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
     private val uploadQueueRepository = (context as HomeAlbumApplication).container.uploadQueueRepository
     private val offlinePhotoRepository = (context as HomeAlbumApplication).container.offlinePhotoRepository
     private val settingsRepository = (context as HomeAlbumApplication).container.offlineSettingsRepository
+    private val isCancelledByApp: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP
 
-    @RequiresApi(Build.VERSION_CODES.S)
+    @RequiresApi(Build.VERSION_CODES.Q)
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     override suspend fun doWork(): Result {
         val workerId = inputData.getString(WORKER_ID) ?: return Result.failure()
@@ -96,14 +99,11 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
         }
         for ((uri1, fileHash) in uriList){
             if (isStopped){
-                return if (stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP) {
+                return if (isCancelledByApp) {
                     Result.failure()
                 } else {
                     Result.retry()
                 }
-            }
-            if (isStopped) {
-                return Result.failure()
             }
             uploadQueueRepository.updateMediaItemStatus(uri = uri1.toUri(), status = UploadStatus.UPLOADING, workerId = workerId)
             statusChanged = false
@@ -140,7 +140,7 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
                     statusChanged = true
                 }
             } catch (e: IOException){
-                if (isStopped && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP) {
+                if (isStopped && isCancelledByApp) {
                     return Result.failure()
                 }
                 uploadQueueRepository.updateMediaItemStatus(uri1.toUri(), UploadStatus.PENDING, workerId = workerId)
@@ -151,7 +151,7 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
                     withContext(NonCancellable) {
                         withTimeoutOrNull(1000.milliseconds) {
                             val targetStatus = when {
-                                isStopped && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP ->
+                                isStopped && isCancelledByApp ->
                                     UploadStatus.NOT_UPLOADED
                                 isStopped -> UploadStatus.PENDING
                                 else -> UploadStatus.FAILED
@@ -161,13 +161,16 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
                     }
                 }
                 if (isStopped) {
-                    if (stopReason != WorkInfo.STOP_REASON_CANCELLED_BY_APP ||
+                    if (!isCancelledByApp ||
                         notificationId == UploadNotificationHelper.NOTIFICATION_ID_FOREGROUND
                     ) {
                         NotificationManagerCompat.from(applicationContext).cancel(notificationId)
                     }
                 }
             }
+        }
+        if (isStopped) {
+            return Result.failure()
         }
         val totalFiles = uploadQueueRepository.getMediaItemsByWorker(workerId)
         val successFiles = uploadQueueRepository.getPendingUploads(UploadStatus.UPLOADED, workerId)

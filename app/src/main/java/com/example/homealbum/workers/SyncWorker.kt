@@ -27,6 +27,7 @@ class SyncWorker(context: Context, workerParams: WorkerParameters) : CoroutineWo
             if (hashList.isEmpty()){
                 return Result.success()
             }
+            if (isStopped) return Result.failure()
             val missingHashes = photoRepository.syncMediaFiles(hashList)
             if (missingHashes.isNotEmpty()){
                 uploadQueueRepository.updateMediaItemStatusByHash(

@@ -15,6 +15,7 @@ import com.example.homealbum.utils.FakePhotoRepository
 import com.example.homealbum.utils.FakeSettingsRepository
 import com.example.homealbum.utils.FakeSyncScheduler
 import com.example.homealbum.utils.FakeUploadQueueRepo
+import com.example.homealbum.utils.FakeWorkCancellationManager
 import com.example.homealbum.workers.DeleteScheduler
 import com.example.homealbum.workers.UploadScheduler
 import io.mockk.mockk
@@ -131,6 +132,7 @@ class GalleryViewModelTest {
     private lateinit var fakeDeleteScheduler: FakeDeleteScheduler
     private lateinit var fakeUploadQueueRepo: FakeUploadQueueRepo
     private lateinit var fakeSyncScheduler: FakeSyncScheduler
+    private lateinit var fakeWorkCancellationManager: FakeWorkCancellationManager
     @Before
     fun setup(){
         fakePhotoRepository = FakePhotoRepository()
@@ -140,13 +142,15 @@ class GalleryViewModelTest {
         fakeDeleteScheduler = FakeDeleteScheduler()
         fakeUploadQueueRepo = FakeUploadQueueRepo()
         fakeSyncScheduler = FakeSyncScheduler()
+        fakeWorkCancellationManager = FakeWorkCancellationManager()
         galleryViewModelTest = GalleryViewModel(
             photosRepo = fakePhotoRepository,
             settingsRepository = fakeSettingsRepository,
             uploadScheduler = fakeUploadScheduler,
             deleteScheduler = fakeDeleteScheduler,
             uploadQueueRepository = fakeUploadQueueRepo,
-            syncScheduler = fakeSyncScheduler
+            syncScheduler = fakeSyncScheduler,
+            workCancellationManager = fakeWorkCancellationManager
         )
     }
     @OptIn(ExperimentalCoroutinesApi::class)
