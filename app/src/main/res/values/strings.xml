@@ -63,4 +63,12 @@
     <string name="linkedin_string">LinkedIn</string>
     <string name="developed_by_mati_ambrosi">Developed by Mati Ambrosi</string>
     <string name="settings_storage_title">Storage</string>
+    <string name="cancel_btn">Cancel</string>
+    <string name="upload_cancelled_notification">Upload cancelled</string>
+    <string name="sync_in_progress_card_msg">Synchronization in progress, this might take a while…</string>
+    <string name="sync_queued_card_msg">Synchronization queued, waiting for network or battery…</string>
+    <string name="upload_in_progress_card_msg">Upload in progress…</string>
+    <string name="upload_queued_card_msg">Upload queued, waiting for network or battery…</string>
+    <string name="sync_and_upload_in_progress_card_msg">Sync and upload in progress…</string>
+    <string name="sync_and_upload_queued_card_msg">Sync and upload queued, waiting for network or battery…</string>
 </resources>

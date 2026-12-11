@@ -8,6 +8,7 @@ import com.example.homealbum.model.FileToUpload
 import com.example.homealbum.model.UploadResult
 import com.example.homealbum.network.ServerApiService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
@@ -19,7 +20,9 @@ import okhttp3.ResponseBody
 import okio.BufferedSink
 import okio.source
 import retrofit2.Response
+import java.io.IOException
 import java.security.MessageDigest
+import java.security.NoSuchAlgorithmException
 
 interface ImageScreenRepository {
     suspend fun checkIfPhotoExist(uri: Uri): Response<ResponseBody>
@@ -181,13 +184,17 @@ class NetworkPhotoRepository(
                     val buffer = ByteArray(8 * 1024)
                     var bytesRead: Int
                     while (inputStream.read(buffer).also { bytesRead = it } != -1){
+                        ensureActive()
                         digest.update(buffer, 0, bytesRead)
                     }
                 }
                 val hashBytes = digest.digest()
                 hashBytes.joinToString(""){"%02x".format(it)}
-            } catch (e: Exception){
-                e.printStackTrace()
+            } catch (e: IOException){
+                null
+            } catch (e: SecurityException){
+                null
+            } catch (e: NoSuchAlgorithmException){
                 null
             }
         }

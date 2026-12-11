@@ -7,9 +7,11 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.work.WorkManager
 import com.example.homealbum.network.ServerApiService
 import com.example.homealbum.workers.AutoUploadCoordinatorScheduler
+import com.example.homealbum.workers.DefaultWorkCancellationManager
 import com.example.homealbum.workers.DeleteScheduler
 import com.example.homealbum.workers.SyncScheduler
 import com.example.homealbum.workers.UploadScheduler
+import com.example.homealbum.workers.WorkCancellationManager
 import com.example.homealbum.workers.WorkManagerAutoUploadCoordinatorScheduler
 import com.example.homealbum.workers.WorkManagerDeleteScheduler
 import com.example.homealbum.workers.WorkManagerSyncScheduler
@@ -28,6 +30,7 @@ interface AppContainer {
     val mediaItemDatabase: MediaItemDatabase
     val syncScheduler: SyncScheduler
     val syncUploadCoordinator: AutoUploadCoordinatorScheduler
+    val workCancellationManager: WorkCancellationManager
 }
 private val Context.dataStore by preferencesDataStore(name = "user_settings")
 class DefaultAppContainer(context: Context) : AppContainer{
@@ -81,5 +84,13 @@ class DefaultAppContainer(context: Context) : AppContainer{
     }
     override val syncUploadCoordinator: AutoUploadCoordinatorScheduler by lazy{
         WorkManagerAutoUploadCoordinatorScheduler(workManager = workManager)
+    }
+    override val workCancellationManager: WorkCancellationManager by lazy {
+        DefaultWorkCancellationManager(
+            context = context,
+            syncScheduler = syncScheduler,
+            uploadScheduler = uploadScheduler,
+            uploadQueueRepository = uploadQueueRepository
+        )
     }
 }
