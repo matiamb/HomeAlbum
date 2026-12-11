@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -70,6 +71,7 @@ class SettingsViewModel(
     fun checkServerConnection(){
         viewModelScope.launch {
             val userSettings = getCurrentUserSettings()
+            if (!userSettings.isBackupEnabled) return@launch
             try {
                 settingsRepository.checkServerConnection(userSettings.serverIp)
             } catch (e: IOException){
@@ -82,6 +84,12 @@ class SettingsViewModel(
             settingsRepository.saveBackupEnabled(isBackupEnabled)
             if(!isBackupEnabled){
                 saveAutomaticBackup(false)
+            } else {
+                val userSettings = getCurrentUserSettings()
+                if (userSettings.serverIp.isNotBlank()){
+                    checkServerConnection()
+                    checkServerDiskSpace()
+                }
             }
         }
     }
@@ -131,14 +139,19 @@ class SettingsViewModel(
     }
     init {
         viewModelScope.launch {
-            settingsRepository.serverConnectionFlow.collect {status ->
+            combine(
+                settingsRepository.userSettingsFlow,
+                settingsRepository.serverConnectionFlow
+            ) { settings, status ->
+                if (settings.isBackupEnabled) status else ServerConnectionStatus.FAILED
+            }.collect { status ->
                 _settingsUiState.update {
                     it.copy(serverConnectionStatus = status)
                 }
             }
         }
         viewModelScope.launch {
-            userSettings.first { it.serverIp.isNotBlank() }
+            userSettings.first { it.serverIp.isNotBlank() && it.isBackupEnabled }
             checkServerConnection()
             checkServerDiskSpace()
         }

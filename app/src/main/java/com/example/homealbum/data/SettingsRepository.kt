@@ -67,6 +67,9 @@ class OfflineSettingsRepository(
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.IS_BACKUP_ENABLED] = isBackupEnabled
         }
+        if(!isBackupEnabled){
+            _serverConnectionFlow.value = ServerConnectionStatus.FAILED
+        }
     }
 
     override suspend fun checkServerConnection(serverIp: String): Response<ResponseBody> =

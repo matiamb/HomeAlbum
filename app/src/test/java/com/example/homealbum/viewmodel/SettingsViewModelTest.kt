@@ -216,4 +216,54 @@ class SettingsViewModelTest {
             assertEquals(true, fakeCoordinatorScheduler.coordinatorCancelled)
         }
     }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun saveBackupEnabled_backupDisabledWhileConnected_serverConnectionStatusBecomesFailed(){
+        runTest {
+            fakeSettingsRepository.connectionSuccessful = true
+            fakeSettingsRepository.shouldThrowException = false
+            settingsViewModelTest.checkServerConnection()
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.CONNECTED, settingsViewModelTest.settingsUiState.value.serverConnectionStatus)
+
+            settingsViewModelTest.saveBackupEnabled(false)
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.FAILED, settingsViewModelTest.settingsUiState.value.serverConnectionStatus)
+        }
+    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun checkServerConnection_backupDisabled_statusRemainsFailed(){
+        runTest {
+            fakeSettingsRepository.saveBackupEnabled(false)
+            fakeSettingsRepository.connectionSuccessful = true
+            fakeSettingsRepository.shouldThrowException = false
+            settingsViewModelTest.checkServerConnection()
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.FAILED, settingsViewModelTest.settingsUiState.value.serverConnectionStatus)
+        }
+    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun saveBackupEnabled_backupReEnabledWithSavedIp_checksConnectionAndDiskSpace(){
+        runTest {
+            fakeSettingsRepository.connectionSuccessful = true
+            fakeSettingsRepository.shouldThrowException = false
+            fakeSettingsRepository.setServerIp("100.0.0.1")
+            advanceUntilIdle()
+
+            settingsViewModelTest.saveBackupEnabled(false)
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.FAILED, settingsViewModelTest.settingsUiState.value.serverConnectionStatus)
+
+            val updatedDiskSpace = DiskSpace(totalSpaceBytes = 200.0, availableSpaceBytes = 50.0, usedSpaceBytes = 150.0)
+            fakeSettingsRepository.diskSpaceItem = updatedDiskSpace
+            settingsViewModelTest.saveBackupEnabled(true)
+            advanceUntilIdle()
+
+            val settingsUiState = settingsViewModelTest.settingsUiState.value
+            assertEquals(ServerConnectionStatus.CONNECTED, settingsUiState.serverConnectionStatus)
+            assertEquals(updatedDiskSpace, settingsUiState.serverDiskSpace)
+        }
+    }
 }
