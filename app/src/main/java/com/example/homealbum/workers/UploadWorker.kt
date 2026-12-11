@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
@@ -20,6 +22,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.homealbum.HomeAlbumApplication
+import com.example.homealbum.MainActivity
 import com.example.homealbum.R
 import com.example.homealbum.model.UploadStatus
 import kotlinx.coroutines.NonCancellable
@@ -168,11 +171,23 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager?
         notificationManager?.createNotificationChannel(channel)
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
         val builder = NotificationCompat.Builder(context, "Upload_notifications")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(context.getString(R.string.upload_status_notification_title))
             .setOnlyAlertOnce(true)
             .setContentText(message)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(!showProgress)
         val notification = if (showProgress){
                 builder.setProgress(0,0, true)
                     .build()
