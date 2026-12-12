@@ -1,10 +1,176 @@
 package com.example.homealbum.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.ScrollRowAnchor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+private val THUMB_HEIGHT = 48.dp
+
+@Composable
+fun GalleryFastScrollbar(
+    gridState: LazyGridState,
+    rowAnchors: List<ScrollRowAnchor>,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 8.dp
+) {
+    val isScrollable by remember(gridState) {
+        derivedStateOf {
+            gridState.canScrollForward || gridState.canScrollBackward
+        }
+    }
+    if (!isScrollable || rowAnchors.isEmpty()) return
+
+    val visibleRowCount by remember(gridState) {
+        derivedStateOf {
+            val visibleItems = gridState.layoutInfo.visibleItemsInfo
+            if (visibleItems.isEmpty()) {
+                1
+            } else {
+                (visibleItems.last().row - visibleItems.first().row + 1).coerceAtLeast(1)
+            }
+        }
+    }
+
+    val gridProgress by remember(gridState, rowAnchors) {
+        derivedStateOf {
+            calculateScrollProgress(
+                firstVisibleItemIndex = gridState.firstVisibleItemIndex,
+                visibleRowCount = visibleRowCount,
+                canScrollBackward = gridState.canScrollBackward,
+                canScrollForward = gridState.canScrollForward,
+                rowAnchors = rowAnchors
+            )
+        }
+    }
+    var trackHeightPx by remember { mutableIntStateOf(0) }
+    val thumbHeightPx = with(LocalDensity.current) { THUMB_HEIGHT.toPx() }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    val coroutineScope = rememberCoroutineScope()
+    val latestRowAnchors by rememberUpdatedState(rowAnchors)
+
+    fun scrollToPointerY(pointerY: Float) {
+        val scrollableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+        val clampedThumbY = (pointerY - thumbHeightPx / 2f).coerceIn(0f, scrollableTrackPx)
+        val fraction = clampedThumbY / scrollableTrackPx
+        dragFraction = fraction
+
+        val targetIndex = calculateTargetItemIndex(
+            fraction = fraction,
+            visibleRowCount = visibleRowCount,
+            totalItemsCount = gridState.layoutInfo.totalItemsCount,
+            rowAnchors = latestRowAnchors
+        )
+        coroutineScope.launch {
+            gridState.scrollToItem(targetIndex)
+        }
+    }
+    var isVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(gridState.isScrollInProgress, isDragging) {
+        if (gridState.isScrollInProgress || isDragging) {
+            isVisible = true
+        } else {
+            delay(1500L)
+            isVisible = false
+        }
+    }
+
+    val scrollbarAlpha by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        label = "scrollbarAlpha"
+    )
+    val thumbWidth by animateDpAsState(
+        targetValue = if (isDragging) 12.dp else 8.dp,
+        label = "thumbWidth"
+    )
+    val thumbColor = if (isDragging) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(top = topPadding, bottom = bottomPadding, end = 4.dp)
+            .width(32.dp)
+            .onSizeChanged { size ->
+                trackHeightPx = size.height
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        scrollToPointerY(offset.y)
+                    },
+                    onVerticalDrag = { change, _ ->
+                        change.consume() // prevents touch from passing through to grid
+                        scrollToPointerY(change.position.y)
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false }
+                )
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset {
+                    val scrollableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
+                    val activeFraction = if (isDragging) dragFraction else gridProgress
+                    IntOffset(
+                        x = 0,
+                        y = (activeFraction * scrollableTrackPx).roundToInt()
+                    )
+                }
+                .graphicsLayer { alpha = scrollbarAlpha }
+                .width(thumbWidth)
+                .height(THUMB_HEIGHT)
+                .background(
+                    color = thumbColor,
+                    shape = RoundedCornerShape(percent = 50)
+                )
+        )
+    }
+}
 internal fun buildScrollRowAnchors(
     items: List<GalleryItem>,
     columns: Int
