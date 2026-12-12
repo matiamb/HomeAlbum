@@ -20,20 +20,25 @@ import com.example.homealbum.R
 import com.example.homealbum.data.PhotoRepository
 import com.example.homealbum.data.SettingsRepository
 import com.example.homealbum.data.UploadQueueRepository
+import com.example.homealbum.model.GALLERY_GRID_COLUMNS
 import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
-import com.example.homealbum.model.WorkState
+import com.example.homealbum.ui.components.buildScrollRowAnchors
 import com.example.homealbum.workers.DeleteScheduler
 import com.example.homealbum.workers.SyncScheduler
 import com.example.homealbum.workers.UploadScheduler
 import com.example.homealbum.workers.WorkCancellationManager
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.IOException
 import java.time.Instant
@@ -47,7 +52,8 @@ class GalleryViewModel(
     private val uploadScheduler: UploadScheduler,
     private val deleteScheduler: DeleteScheduler,
     private val syncScheduler: SyncScheduler,
-    private val workCancellationManager: WorkCancellationManager
+    private val workCancellationManager: WorkCancellationManager,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     private val _galleryUiState = MutableStateFlow(GalleryUiState())
@@ -239,18 +245,31 @@ class GalleryViewModel(
     }
     private fun observeUpload(){
         viewModelScope.launch {
+            val photosWithAnchors = _rawPhotoList
+                .map { photos ->
+                    val anchors = buildScrollRowAnchors(
+                        items = groupPhotosByDate(photos),
+                        columns = GALLERY_GRID_COLUMNS
+                    )
+                    photos to anchors
+                }
+                .flowOn(defaultDispatcher)
             combine(
-                _rawPhotoList,
+                photosWithAnchors,
                 uploadQueueRepository.uploadInfo
-            ){ photos, uploadInfos ->
+            ){ (photos, anchors), uploadInfos ->
                 val statusMap = uploadInfos.associate { it.uri to it.uploadStatus }
-                photos.map { photo ->
+                val updatedFiles = photos.map { photo ->
                     photo.copy(uploadStatus = statusMap[photo.uri] ?: UploadStatus.NOT_UPLOADED)
                 }
-            }.collect { updatedFiles ->
+                Triple(updatedFiles, groupPhotosByDate(updatedFiles), anchors)
+            }.collect { (updatedFiles, groupedItems, anchors) ->
                 _galleryUiState.update { state ->
-                    state.copy(photoList = updatedFiles,
-                        galleryItems = groupPhotosByDate(updatedFiles))
+                    state.copy(
+                        photoList = updatedFiles,
+                        galleryItems = groupedItems,
+                        rowAnchors = anchors
+                    )
                 }
             }
         }

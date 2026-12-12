@@ -150,7 +150,8 @@ class GalleryViewModelTest {
             deleteScheduler = fakeDeleteScheduler,
             uploadQueueRepository = fakeUploadQueueRepo,
             syncScheduler = fakeSyncScheduler,
-            workCancellationManager = fakeWorkCancellationManager
+            workCancellationManager = fakeWorkCancellationManager,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
         )
     }
     @OptIn(ExperimentalCoroutinesApi::class)
