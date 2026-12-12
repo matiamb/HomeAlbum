@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
@@ -82,6 +83,7 @@ import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.components.BaseTooltip
+import com.example.homealbum.ui.components.GalleryFastScrollbar
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -222,7 +224,9 @@ fun GalleryScreen(
         }
         if(hasPermission) {
             Column(
-                modifier = Modifier.padding(innerPadding).fillMaxSize()
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize()
             ) {
                 if (galleryUiState.value.hasActiveWork) {
                     WorkInProgressCard(
@@ -275,50 +279,71 @@ private fun GalleryGrid(
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier
 ){
-    PullToRefreshBox(
-        isRefreshing = galleryUiState.isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    val gridState = rememberLazyGridState()
+    val scrollbarBottomPadding by animateDpAsState(
+        targetValue = when {
+            galleryUiState.multipleSelectionSet.isNotEmpty() -> 220.dp
+            Build.VERSION.SDK_INT > Build.VERSION_CODES.Q -> 132.dp
+            else -> 88.dp
+        },
+        label = "scrollbarBottomPadding"
+    )
+    Box(modifier = modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = galleryUiState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = modifier.fillMaxSize()
         ) {
-            galleryUiState.galleryItems.forEach { item ->
-                when(item){
-                    is GalleryItem.DateHeader -> {
-                        item(key = "header-${item.date}",
-                            span = { GridItemSpan(maxLineSpan)
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                galleryUiState.galleryItems.forEach { item ->
+                    when (item) {
+                        is GalleryItem.DateHeader -> {
+                            item(
+                                key = "header-${item.date}",
+                                span = {
+                                    GridItemSpan(maxLineSpan)
+                                }
+                            ) {
+                                Text(
+                                    text = item.date.format(
+                                        DateTimeFormatter.ofPattern("dd MMMM yyyy")
+                                    ),
+                                    style = MaterialTheme.typography.headlineSmall
+                                )
                             }
-                        ){
-                            Text(
-                                text = item.date.format(
-                                    DateTimeFormatter.ofPattern("dd MMMM yyyy")
-                                ),
-                                style = MaterialTheme.typography.headlineSmall
-                            )
                         }
-                    }
-                    is GalleryItem.Photo -> {
-                        item(key = item.mediaItem.uri){
-                            ImageThumbnail(
-                                mediaItem = item.mediaItem,
-                                galleryUiState = galleryUiState,
-                                index = item.originalIndex,
-                                onImageClicked = onImageClicked,
-                                onImageLongClick = onImageLongClick,
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope
-                            )
+
+                        is GalleryItem.Photo -> {
+                            item(key = item.mediaItem.uri) {
+                                ImageThumbnail(
+                                    mediaItem = item.mediaItem,
+                                    galleryUiState = galleryUiState,
+                                    index = item.originalIndex,
+                                    onImageClicked = onImageClicked,
+                                    onImageLongClick = onImageLongClick,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+        GalleryFastScrollbar(
+            gridState = gridState,
+            rowAnchors = galleryUiState.rowAnchors,
+            bottomPadding = scrollbarBottomPadding,
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
     }
 }
 

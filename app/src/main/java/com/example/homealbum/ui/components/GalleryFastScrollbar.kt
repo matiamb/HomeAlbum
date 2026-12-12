@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -118,13 +119,13 @@ fun GalleryFastScrollbar(
         label = "scrollbarAlpha"
     )
     val thumbWidth by animateDpAsState(
-        targetValue = if (isDragging) 12.dp else 8.dp,
+        targetValue = if (isDragging) 14.dp else 10.dp,
         label = "thumbWidth"
     )
     val thumbColor = if (isDragging) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        MaterialTheme.colorScheme.primaryContainer
     }
 
     Box(
@@ -164,6 +165,7 @@ fun GalleryFastScrollbar(
                 .graphicsLayer { alpha = scrollbarAlpha }
                 .width(thumbWidth)
                 .height(THUMB_HEIGHT)
+                .shadow(elevation = 4.dp, shape = RoundedCornerShape(percent = 50))
                 .background(
                     color = thumbColor,
                     shape = RoundedCornerShape(percent = 50)
