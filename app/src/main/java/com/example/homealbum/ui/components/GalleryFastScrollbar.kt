@@ -1,7 +1,10 @@
 package com.example.homealbum.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -28,9 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -39,6 +46,7 @@ import com.example.homealbum.model.ScrollRowAnchor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 private val THUMB_HEIGHT = 48.dp
@@ -84,6 +92,9 @@ fun GalleryFastScrollbar(
     val thumbHeightPx = with(LocalDensity.current) { THUMB_HEIGHT.toPx() }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+    var activeDate by remember { mutableStateOf<LocalDate?>(null) }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM yyyy") }
+    val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val latestRowAnchors by rememberUpdatedState(rowAnchors)
 
@@ -93,6 +104,13 @@ fun GalleryFastScrollbar(
         val fraction = clampedThumbY / scrollableTrackPx
         dragFraction = fraction
 
+        val targetRow = calculateTargetRow(
+            fraction = fraction,
+            visibleRowCount = visibleRowCount,
+            rowAnchors = latestRowAnchors
+        )
+        activeDate = latestRowAnchors.getOrNull(targetRow)?.date
+
         val targetIndex = calculateTargetItemIndex(
             fraction = fraction,
             visibleRowCount = visibleRowCount,
@@ -101,6 +119,13 @@ fun GalleryFastScrollbar(
         )
         coroutineScope.launch {
             gridState.scrollToItem(targetIndex)
+        }
+    }
+
+    val formattedDate = activeDate?.format(dateFormatter)
+    LaunchedEffect(formattedDate) {
+        if (isDragging && formattedDate != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
     var isVisible by remember { mutableStateOf(false) }
@@ -132,28 +157,14 @@ fun GalleryFastScrollbar(
         modifier = modifier
             .fillMaxHeight()
             .padding(top = topPadding, bottom = bottomPadding, end = 4.dp)
-            .width(32.dp)
-            .onSizeChanged { size ->
-                trackHeightPx = size.height
-            }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        scrollToPointerY(offset.y)
-                    },
-                    onVerticalDrag = { change, _ ->
-                        change.consume() // prevents touch from passing through to grid
-                        scrollToPointerY(change.position.y)
-                    },
-                    onDragEnd = { isDragging = false },
-                    onDragCancel = { isDragging = false }
-                )
-            }
     ) {
-        Box(
+        AnimatedVisibility(
+            visible = isDragging && formattedDate != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .padding(end = 28.dp)
                 .offset {
                     val scrollableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
                     val activeFraction = if (isDragging) dragFraction else gridProgress
@@ -162,15 +173,70 @@ fun GalleryFastScrollbar(
                         y = (activeFraction * scrollableTrackPx).roundToInt()
                     )
                 }
-                .graphicsLayer { alpha = scrollbarAlpha }
-                .width(thumbWidth)
-                .height(THUMB_HEIGHT)
-                .shadow(elevation = 4.dp, shape = RoundedCornerShape(percent = 50))
-                .background(
-                    color = thumbColor,
-                    shape = RoundedCornerShape(percent = 50)
-                )
-        )
+        ) {
+            Surface(
+                shape = RoundedCornerShape(percent = 50),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shadowElevation = 4.dp,
+                modifier = Modifier.height(THUMB_HEIGHT)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) {
+                    Text(
+                        text = formattedDate.orEmpty(),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxHeight()
+                .width(32.dp)
+                .onSizeChanged { size ->
+                    trackHeightPx = size.height
+                }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            scrollToPointerY(offset.y)
+                        },
+                        onVerticalDrag = { change, _ ->
+                            change.consume() // prevents touch from passing through to grid
+                            scrollToPointerY(change.position.y)
+                        },
+                        onDragEnd = { isDragging = false },
+                        onDragCancel = { isDragging = false }
+                    )
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        val scrollableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
+                        val activeFraction = if (isDragging) dragFraction else gridProgress
+                        IntOffset(
+                            x = 0,
+                            y = (activeFraction * scrollableTrackPx).roundToInt()
+                        )
+                    }
+                    .graphicsLayer { alpha = scrollbarAlpha }
+                    .width(thumbWidth)
+                    .height(THUMB_HEIGHT)
+                    .shadow(elevation = 4.dp, shape = RoundedCornerShape(percent = 50))
+                    .background(
+                        color = thumbColor,
+                        shape = RoundedCornerShape(percent = 50)
+                    )
+            )
+        }
     }
 }
 internal fun buildScrollRowAnchors(
@@ -217,6 +283,20 @@ internal fun calculateScrollProgress(
     return (currentRow.toFloat() / maxScrollableRow).coerceIn(0f, 1f)
 }
 
+internal fun calculateTargetRow(
+    fraction: Float,
+    visibleRowCount: Int,
+    rowAnchors: List<ScrollRowAnchor>
+): Int {
+    if (rowAnchors.isEmpty()) return 0
+    val clampedFraction = fraction.coerceIn(0f, 1f)
+    if (clampedFraction >= 0.999f) return rowAnchors.lastIndex
+    val maxScrollableRow = (rowAnchors.size - visibleRowCount).coerceAtLeast(1)
+    return (clampedFraction * maxScrollableRow)
+        .roundToInt()
+        .coerceIn(0, rowAnchors.lastIndex)
+}
+
 internal fun calculateTargetItemIndex(
     fraction: Float,
     visibleRowCount: Int,
@@ -226,10 +306,7 @@ internal fun calculateTargetItemIndex(
     if (rowAnchors.isEmpty() || totalItemsCount == 0) return 0
     val clampedFraction = fraction.coerceIn(0f, 1f)
     if (clampedFraction >= 0.999f) return totalItemsCount - 1
-    val maxScrollableRow = (rowAnchors.size - visibleRowCount).coerceAtLeast(1)
-    val targetRow = (clampedFraction * maxScrollableRow)
-        .roundToInt()
-        .coerceIn(0, rowAnchors.lastIndex)
+    val targetRow = calculateTargetRow(clampedFraction, visibleRowCount, rowAnchors)
     return rowAnchors[targetRow].firstItemIndex
 }
 
