@@ -3,7 +3,7 @@ package com.example.homealbum.data
 import android.net.Uri
 import androidx.core.net.toUri
 import com.example.homealbum.dao.MediaItemDao
-import com.example.homealbum.model.FileUploadInfo
+import com.example.homealbum.model.StoredMediaInfo
 import com.example.homealbum.model.MediaItem
 import com.example.homealbum.model.MediaItemUriHash
 import com.example.homealbum.model.UploadStatus
@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 interface UploadQueueRepository{
-    val uploadInfo: Flow<List<FileUploadInfo>>
+    val storedMediaInfo: Flow<List<StoredMediaInfo>>
     suspend fun addMediaItemsToDb(mediaItemList: List<MediaItem>)
     suspend fun deleteMediaItemFromDb(uriSet: Set<Uri>)
     suspend fun updateMediaItemStatus(uri: Uri, status: UploadStatus, fileHash: String?, workerId: String)
@@ -29,14 +29,16 @@ interface UploadQueueRepository{
     suspend fun updateMediaItemStatusByUri(uri: String, status: UploadStatus)
     suspend fun prepareFilesForAutoUpload(status: UploadStatus, workerId: String)
     suspend fun resetInProgressUploads(status: UploadStatus)
+    suspend fun updateLocationLabel(uri: Uri, locationLabel: String)
 }
 class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRepository{
-    override val uploadInfo: Flow<List<FileUploadInfo>> =
+    override val storedMediaInfo: Flow<List<StoredMediaInfo>> =
         mediaItemDao.observeAllMediaItems().map { entities ->
             entities.map {
-                FileUploadInfo(
+                StoredMediaInfo(
                     uri = it.uri.toUri(),
-                    uploadStatus = it.uploadStatus
+                    uploadStatus = it.uploadStatus,
+                    locationLabel = it.locationLabel
                 )
             }
         }
@@ -176,6 +178,12 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
     override suspend fun resetInProgressUploads(status: UploadStatus) {
         withContext(Dispatchers.IO){
             mediaItemDao.resetInProgressUploads(status)
+        }
+    }
+
+    override suspend fun updateLocationLabel(uri: Uri, locationLabel: String) {
+        withContext(Dispatchers.IO){
+            mediaItemDao.updateLocationLabel(uri.toString(), locationLabel)
         }
     }
 }

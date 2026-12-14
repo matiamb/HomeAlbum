@@ -77,6 +77,7 @@ class DefaultAppContainer(context: Context) : AppContainer{
     override val mediaItemDatabase: MediaItemDatabase by lazy{
         Room.databaseBuilder<MediaItemDatabase>(context, "media_item_database")
             .setDriver(AndroidSQLiteDriver())
+            .fallbackToDestructiveMigration(true)
             .build()
     }
     override val syncScheduler: SyncScheduler by lazy{

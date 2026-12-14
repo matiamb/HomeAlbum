@@ -256,7 +256,7 @@ class GalleryViewModel(
                 .flowOn(defaultDispatcher)
             combine(
                 photosWithAnchors,
-                uploadQueueRepository.uploadInfo
+                uploadQueueRepository.storedMediaInfo
             ){ (photos, anchors), uploadInfos ->
                 val statusMap = uploadInfos.associate { it.uri to it.uploadStatus }
                 val updatedFiles = photos.map { photo ->
