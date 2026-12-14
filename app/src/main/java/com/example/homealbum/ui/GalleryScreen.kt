@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
@@ -76,12 +78,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.homealbum.model.GALLERY_GRID_COLUMNS
 import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.MediaItem
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.components.BaseTooltip
+import com.example.homealbum.ui.components.GalleryFastScrollbar
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -222,7 +226,9 @@ fun GalleryScreen(
         }
         if(hasPermission) {
             Column(
-                modifier = Modifier.padding(innerPadding).fillMaxSize()
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize()
             ) {
                 if (galleryUiState.value.hasActiveWork) {
                     WorkInProgressCard(
@@ -275,26 +281,54 @@ private fun GalleryGrid(
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier
 ){
-    PullToRefreshBox(
-        isRefreshing = galleryUiState.isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    val gridState = rememberLazyGridState()
+    val scrollbarBottomPadding by animateDpAsState(
+        targetValue = when {
+            galleryUiState.multipleSelectionSet.isNotEmpty() -> 220.dp
+            Build.VERSION.SDK_INT > Build.VERSION_CODES.Q -> 132.dp
+            else -> 88.dp
+        },
+        label = "scrollbarBottomPadding"
+    )
+    Box(modifier = modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = galleryUiState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize()
         ) {
-            galleryUiState.galleryItems.forEach { item ->
-                when(item){
-                    is GalleryItem.DateHeader -> {
-                        item(key = "header-${item.date}",
-                            span = { GridItemSpan(maxLineSpan)
-                            }
-                        ){
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(GALLERY_GRID_COLUMNS),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(
+                    items = galleryUiState.galleryItems,
+                    key = { item ->
+                        when(item){
+                            is GalleryItem.DateHeader -> "header-${item.date}"
+                            is GalleryItem.Photo -> item.mediaItem.uri
+                        }
+                    },
+                    span = { item ->
+                        when (item) {
+                            is GalleryItem.DateHeader -> GridItemSpan(maxLineSpan)
+                            is GalleryItem.Photo -> GridItemSpan(1)
+                        }
+                    },
+                    contentType = { item ->
+                        when (item) {
+                            is GalleryItem.DateHeader -> "date_header"
+                            is GalleryItem.Photo -> "photo"
+                        }
+                    }
+                )
+                { item ->
+                    when (item) {
+                        is GalleryItem.DateHeader -> {
                             Text(
                                 text = item.date.format(
                                     DateTimeFormatter.ofPattern("dd MMMM yyyy")
@@ -302,12 +336,11 @@ private fun GalleryGrid(
                                 style = MaterialTheme.typography.headlineSmall
                             )
                         }
-                    }
-                    is GalleryItem.Photo -> {
-                        item(key = item.mediaItem.uri){
+
+                        is GalleryItem.Photo -> {
                             ImageThumbnail(
                                 mediaItem = item.mediaItem,
-                                galleryUiState = galleryUiState,
+                                isSelected = item.mediaItem.uri in galleryUiState.multipleSelectionSet,
                                 index = item.originalIndex,
                                 onImageClicked = onImageClicked,
                                 onImageLongClick = onImageLongClick,
@@ -319,6 +352,12 @@ private fun GalleryGrid(
                 }
             }
         }
+        GalleryFastScrollbar(
+            gridState = gridState,
+            rowAnchors = galleryUiState.rowAnchors,
+            bottomPadding = scrollbarBottomPadding,
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
     }
 }
 
@@ -433,7 +472,7 @@ fun RequestPermissionFab(
 @Composable
 fun ImageThumbnail(
     mediaItem: MediaItem,
-    galleryUiState: GalleryUiState,
+    isSelected: Boolean,
     index: Int,
     onImageClicked: (Int, Uri) -> Unit,
     onImageLongClick: (Uri) -> Unit,
@@ -448,10 +487,16 @@ fun ImageThumbnail(
     }
     val context = LocalContext.current
     val imageKey = "media-$index-${mediaItem.uri}"
+    val imageRequest = remember(thumbnail,imageKey ){
+        ImageRequest.Builder(context)
+            .data(thumbnail)
+            .size(300, 300)
+            .memoryCacheKey(imageKey)
+            .build()
+    }
     val haptic = LocalHapticFeedback.current
     val selectedPadding by animateDpAsState(
-        targetValue = if (galleryUiState.multipleSelectionSet.isNotEmpty()
-            && galleryUiState.multipleSelectionSet.contains(mediaItem.uri)){
+        targetValue = if (isSelected){
             8.dp
         } else {
             0.dp
@@ -459,15 +504,11 @@ fun ImageThumbnail(
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.animateContentSize()
+        modifier = modifier
     ) {
         with(sharedTransitionScope) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(thumbnail)
-                    .size(300, 300)
-                    .memoryCacheKey(imageKey)
-                    .build(),
+                model = imageRequest,
                 contentDescription = "",
                 modifier = Modifier
                     .height(150.dp)
@@ -529,15 +570,13 @@ fun ImageThumbnail(
                     contentDescription = ""
                 )
             }
-            if (galleryUiState.multipleSelectionSet.isNotEmpty()) {
-                if (galleryUiState.multipleSelectionSet.contains(mediaItem.uri)) {
-                    Icon(
-                        painterResource(R.drawable.baseline_check_circle_24),
-                        contentDescription = "",
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+            if (isSelected) {
+                Icon(
+                    painterResource(R.drawable.baseline_check_circle_24),
+                    contentDescription = "",
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
