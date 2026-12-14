@@ -31,6 +31,7 @@ interface AppContainer {
     val syncScheduler: SyncScheduler
     val syncUploadCoordinator: AutoUploadCoordinatorScheduler
     val workCancellationManager: WorkCancellationManager
+    val mediaLocationRepository: MediaLocationRepository
 }
 private val Context.dataStore by preferencesDataStore(name = "user_settings")
 class DefaultAppContainer(context: Context) : AppContainer{
@@ -92,6 +93,11 @@ class DefaultAppContainer(context: Context) : AppContainer{
             syncScheduler = syncScheduler,
             uploadScheduler = uploadScheduler,
             uploadQueueRepository = uploadQueueRepository
+        )
+    }
+    override val mediaLocationRepository: MediaLocationRepository by lazy {
+        DefaultMediaLocationRepository(
+            context = context
         )
     }
 }
