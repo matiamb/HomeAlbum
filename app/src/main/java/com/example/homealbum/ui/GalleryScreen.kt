@@ -14,7 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -185,7 +184,7 @@ fun GalleryScreen(
     ) { innerPadding ->
         val context = LocalContext.current
 
-        val permissionToRequest = if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU){
+        val requiredPermissions = if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU){
             arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
@@ -196,10 +195,14 @@ fun GalleryScreen(
                 Manifest.permission.READ_EXTERNAL_STORAGE
             )
         }
+        val permissionToRequest =
+            requiredPermissions + Manifest.permission.ACCESS_MEDIA_LOCATION
 
-        var hasPermission by remember {
+        var hasRequestedOptionalLocation by remember { mutableStateOf(false) }
+
+        var hasRequiredPermission by remember {
             mutableStateOf(
-                permissionToRequest.all { permission ->
+                requiredPermissions.all { permission ->
                     ContextCompat.checkSelfPermission(
                         context,
                         permission
@@ -209,14 +212,30 @@ fun GalleryScreen(
         }
         val permissionLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
-        ){ permissionMap ->
-            hasPermission = permissionMap.values.all { isGranted -> isGranted }
-            galleryViewModel.loadPhotos()
+        ){
+            hasRequiredPermission = requiredPermissions.all { permission ->
+            ContextCompat.checkSelfPermission(
+                context,
+                permission
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+            if (hasRequiredPermission) {
+                galleryViewModel.loadPhotos()
+            }
         }
 
-        LaunchedEffect(hasPermission) {
-            if (!hasPermission){
+        LaunchedEffect(hasRequiredPermission) {
+            if (!hasRequiredPermission){
                 permissionLauncher.launch(permissionToRequest)
+            } else if (
+                !hasRequestedOptionalLocation &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_MEDIA_LOCATION
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                hasRequestedOptionalLocation = true
+                permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION))
             }
         }
         LaunchedEffect(Unit) {
@@ -224,7 +243,7 @@ fun GalleryScreen(
                 Toast.makeText(context, message.message, Toast.LENGTH_LONG).show()
             }
         }
-        if(hasPermission) {
+        if(hasRequiredPermission) {
             Column(
                 modifier = Modifier
                     .padding(innerPadding)
