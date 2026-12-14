@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.homealbum.model.GALLERY_GRID_COLUMNS
 import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.MediaItem
 import com.example.homealbum.model.ServerConnectionStatus
@@ -293,11 +294,11 @@ private fun GalleryGrid(
         PullToRefreshBox(
             isRefreshing = galleryUiState.isRefreshing,
             onRefresh = onRefresh,
-            modifier = modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize()
         ) {
             LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Fixed(GALLERY_GRID_COLUMNS),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(8.dp),
@@ -503,7 +504,7 @@ fun ImageThumbnail(
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier//.animateContentSize()
+        modifier = modifier
     ) {
         with(sharedTransitionScope) {
             AsyncImage(
