@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.ScrollRowAnchor
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -97,6 +98,8 @@ fun GalleryFastScrollbar(
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val latestRowAnchors by rememberUpdatedState(rowAnchors)
+    var lastTargetIndex by remember { mutableIntStateOf(-1) }
+    var scrollJob by remember { mutableStateOf<Job?>(null) }
 
     fun scrollToPointerY(pointerY: Float) {
         val scrollableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
@@ -117,8 +120,12 @@ fun GalleryFastScrollbar(
             totalItemsCount = gridState.layoutInfo.totalItemsCount,
             rowAnchors = latestRowAnchors
         )
-        coroutineScope.launch {
-            gridState.scrollToItem(targetIndex)
+        if (targetIndex != lastTargetIndex) {
+            lastTargetIndex = targetIndex
+            scrollJob?.cancel()
+            scrollJob = coroutineScope.launch {
+                gridState.scrollToItem(targetIndex)
+            }
         }
     }
 
@@ -211,8 +218,14 @@ fun GalleryFastScrollbar(
                             change.consume() // prevents touch from passing through to grid
                             scrollToPointerY(change.position.y)
                         },
-                        onDragEnd = { isDragging = false },
-                        onDragCancel = { isDragging = false }
+                        onDragEnd = {
+                            isDragging = false
+                            lastTargetIndex = -1
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            lastTargetIndex = -1
+                        }
                     )
                 }
         ) {
