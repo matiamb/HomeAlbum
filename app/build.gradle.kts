@@ -66,6 +66,7 @@ dependencies {
     implementation(libs.converter.gson)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.logging.interceptor)
+    implementation(libs.androidx.exifinterface)
 
     implementation(libs.androidx.room3.runtime)
     ksp(libs.androidx.room3.compiler)

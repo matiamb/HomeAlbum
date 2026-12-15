@@ -43,4 +43,6 @@ interface MediaItemDao {
     fun updateMediaItemStatusByUri(uri: String, status: UploadStatus)
     @Query("UPDATE MediaItemEntity SET uploadStatus = :status WHERE uploadStatus IN ('PENDING', 'UPLOADING')")
     fun resetInProgressUploads(status: UploadStatus)
+    @Query("UPDATE MediaItemEntity SET locationLabel = :locationLabel WHERE uri = :uri")
+    suspend fun updateLocationLabel(uri: String, locationLabel: String)
 }

@@ -17,11 +17,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import com.example.homealbum.R
+import com.example.homealbum.data.LocationLookupResult
+import com.example.homealbum.data.MediaLocationRepository
 import com.example.homealbum.data.PhotoRepository
 import com.example.homealbum.data.SettingsRepository
 import com.example.homealbum.data.UploadQueueRepository
 import com.example.homealbum.model.GALLERY_GRID_COLUMNS
 import com.example.homealbum.model.GalleryItem
+import com.example.homealbum.model.NO_LOCATION_LABEL
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
@@ -32,6 +35,7 @@ import com.example.homealbum.workers.UploadScheduler
 import com.example.homealbum.workers.WorkCancellationManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
@@ -53,6 +57,7 @@ class GalleryViewModel(
     private val deleteScheduler: DeleteScheduler,
     private val syncScheduler: SyncScheduler,
     private val workCancellationManager: WorkCancellationManager,
+    private val mediaLocationRepository: MediaLocationRepository,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
@@ -67,6 +72,7 @@ class GalleryViewModel(
         initialValue = UserSettings("", "", false, false, false)
     )
     private val _rawPhotoList = MutableStateFlow<List<MediaItem>>(emptyList())
+    private var locationJob: Job? = null
     fun loadPhotos(){
         viewModelScope.launch {
             _galleryUiState.update { it.copy(isRefreshing = true) }
@@ -226,6 +232,27 @@ class GalleryViewModel(
             )
         }
     }
+    fun resolveLocationIfNeeded(mediaItem: MediaItem) {
+        // Cancel any previous page's lookup immediately when the user swipes.
+        locationJob?.cancel()
+
+        // Non-null means already checked: either "City, Country" or "" (NO_LOCATION_LABEL).
+        if (mediaItem.locationLabel != null) return
+
+        locationJob = viewModelScope.launch {
+            when (val result = mediaLocationRepository.resolveLocation(mediaItem.uri, mediaItem.isVideo)) {
+                is LocationLookupResult.Resolved -> {
+                    uploadQueueRepository.updateLocationLabel(mediaItem.uri, result.label)
+                }
+                LocationLookupResult.NoGps -> {
+                    uploadQueueRepository.updateLocationLabel(mediaItem.uri, NO_LOCATION_LABEL)
+                }
+                LocationLookupResult.Unavailable -> {
+
+                }
+            }
+        }
+    }
     private fun observeWorkStatus(){
         viewModelScope.launch {
             combine(
@@ -256,11 +283,16 @@ class GalleryViewModel(
                 .flowOn(defaultDispatcher)
             combine(
                 photosWithAnchors,
-                uploadQueueRepository.uploadInfo
+                uploadQueueRepository.storedMediaInfo
             ){ (photos, anchors), uploadInfos ->
-                val statusMap = uploadInfos.associate { it.uri to it.uploadStatus }
+                val infoByUri = uploadInfos.associateBy { it.uri }
+
                 val updatedFiles = photos.map { photo ->
-                    photo.copy(uploadStatus = statusMap[photo.uri] ?: UploadStatus.NOT_UPLOADED)
+                    val info = infoByUri[photo.uri]
+                    photo.copy(
+                        uploadStatus = info?.uploadStatus ?: UploadStatus.NOT_UPLOADED,
+                        locationLabel = info?.locationLabel
+                        )
                 }
                 Triple(updatedFiles, groupPhotosByDate(updatedFiles), anchors)
             }.collect { (updatedFiles, groupedItems, anchors) ->
@@ -304,6 +336,7 @@ class GalleryViewModel(
                 val photoRepository = application.container.offlinePhotoRepository
                 val settingsRepository = application.container.offlineSettingsRepository
                 val uploadQueueRepository = application.container.uploadQueueRepository
+                val mediaLocationRepository = application.container.mediaLocationRepository
                 GalleryViewModel(
                     photoRepository,
                     settingsRepository,
@@ -311,7 +344,8 @@ class GalleryViewModel(
                     application.container.uploadScheduler,
                     application.container.deleteScheduler,
                     application.container.syncScheduler,
-                    application.container.workCancellationManager
+                    application.container.workCancellationManager,
+                    mediaLocationRepository
                     )
             }
         }
