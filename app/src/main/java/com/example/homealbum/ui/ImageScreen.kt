@@ -525,7 +525,6 @@ fun VideoPlayer(
 }
 /**
  * Floating translucent pill shown at the top of ImageScreen.
- * Structured as a general metadata overlay so Phase 2 can add a server folder badge here.
  */
 @Composable
 fun ImageTopMetadataOverlay(

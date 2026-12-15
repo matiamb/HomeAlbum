@@ -30,7 +30,8 @@ class FakeUploadQueueRepo : UploadQueueRepository {
         uri: Uri,
         status: UploadStatus,
         fileHash: String?,
-        workerId: String
+        workerId: String,
+        serverFolder: String?
     ) {
         TODO("Not yet implemented")
     }
@@ -82,9 +83,10 @@ class FakeUploadQueueRepo : UploadQueueRepository {
         TODO("Not yet implemented")
     }
 
-    override suspend fun updateMediaItemStatusByHash(
+    override suspend fun updateMediaItemStatusAndFolderByHash(
         fileHashList: List<String>,
-        status: UploadStatus
+        status: UploadStatus,
+        serverFolder: String?
     ) {
         TODO("Not yet implemented")
     }
