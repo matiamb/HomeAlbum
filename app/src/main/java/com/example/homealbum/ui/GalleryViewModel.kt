@@ -270,10 +270,6 @@ class GalleryViewModel(
             }
         }
     }
-    fun cancelLocationLookup() {
-        locationJob?.cancel()
-        locationJob = null
-    }
     private fun observeUpload(){
         viewModelScope.launch {
             val photosWithAnchors = _rawPhotoList

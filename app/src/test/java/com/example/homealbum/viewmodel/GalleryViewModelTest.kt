@@ -11,6 +11,7 @@ import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.GalleryViewModel
 import com.example.homealbum.utils.FakeCoordinatorScheduler
+import com.example.homealbum.utils.FakeMediaLocationRepository
 import com.example.homealbum.utils.FakePhotoRepository
 import com.example.homealbum.utils.FakeSettingsRepository
 import com.example.homealbum.utils.FakeSyncScheduler
@@ -133,6 +134,7 @@ class GalleryViewModelTest {
     private lateinit var fakeUploadQueueRepo: FakeUploadQueueRepo
     private lateinit var fakeSyncScheduler: FakeSyncScheduler
     private lateinit var fakeWorkCancellationManager: FakeWorkCancellationManager
+    private lateinit var fakeMediaLocationRepository: FakeMediaLocationRepository
     @Before
     fun setup(){
         fakePhotoRepository = FakePhotoRepository()
@@ -143,6 +145,7 @@ class GalleryViewModelTest {
         fakeUploadQueueRepo = FakeUploadQueueRepo()
         fakeSyncScheduler = FakeSyncScheduler()
         fakeWorkCancellationManager = FakeWorkCancellationManager()
+        fakeMediaLocationRepository = FakeMediaLocationRepository()
         galleryViewModelTest = GalleryViewModel(
             photosRepo = fakePhotoRepository,
             settingsRepository = fakeSettingsRepository,
@@ -151,6 +154,7 @@ class GalleryViewModelTest {
             uploadQueueRepository = fakeUploadQueueRepo,
             syncScheduler = fakeSyncScheduler,
             workCancellationManager = fakeWorkCancellationManager,
+            mediaLocationRepository = fakeMediaLocationRepository,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
     }
