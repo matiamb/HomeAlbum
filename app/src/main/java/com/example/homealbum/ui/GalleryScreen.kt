@@ -235,7 +235,7 @@ fun GalleryScreen(
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
                 hasRequestedOptionalLocation = true
-                permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION))
+                permissionLauncher.launch(permissionToRequest)
             }
         }
         LaunchedEffect(Unit) {

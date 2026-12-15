@@ -93,6 +93,8 @@ class DefaultMediaLocationRepository (
             CoordinateExtraction.ReadError
         } catch (_: SecurityException) {
             CoordinateExtraction.ReadError
+        } catch (_: UnsupportedOperationException) {
+            CoordinateExtraction.ReadError
         }
     }
 
@@ -168,7 +170,7 @@ class DefaultMediaLocationRepository (
     }
 
 }
-private fun hasMediaLocationPermission(context: Context): Boolean {
+fun hasMediaLocationPermission(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
     return ContextCompat.checkSelfPermission(
         context,

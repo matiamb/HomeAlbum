@@ -289,7 +289,6 @@ class GalleryViewModel(
                 photosWithAnchors,
                 uploadQueueRepository.storedMediaInfo
             ){ (photos, anchors), uploadInfos ->
-                val statusMap = uploadInfos.associate { it.uri to it.uploadStatus }
                 val infoByUri = uploadInfos.associateBy { it.uri }
 
                 val updatedFiles = photos.map { photo ->
