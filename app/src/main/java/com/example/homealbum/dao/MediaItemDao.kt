@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.Flow
 interface MediaItemDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMediaItems(mediaItemList: List<MediaItemEntity>)
-    @Query("UPDATE MediaItemEntity SET uploadStatus = :status, fileHash = :fileHash WHERE uri = :uri AND workerId = :workerId")
-    suspend fun updateMediaItemStatus(uri: String, status: UploadStatus, fileHash: String?, workerId: String?)
+    @Query("UPDATE MediaItemEntity SET uploadStatus = :status, fileHash = :fileHash, serverFolder = :serverFolder WHERE uri = :uri AND workerId = :workerId")
+    suspend fun updateMediaItemStatus(uri: String, status: UploadStatus, fileHash: String?, serverFolder: String?, workerId: String?)
     @Query("UPDATE MediaItemEntity SET uploadStatus = :status WHERE uri = :uri AND workerId = :workerId")
     suspend fun updateMediaItemStatus(uri: String, status: UploadStatus, workerId: String?)
     @Query("DELETE FROM MediaItemEntity WHERE uri IN (:uriList)")
@@ -45,4 +45,10 @@ interface MediaItemDao {
     fun resetInProgressUploads(status: UploadStatus)
     @Query("UPDATE MediaItemEntity SET locationLabel = :locationLabel WHERE uri = :uri")
     suspend fun updateLocationLabel(uri: String, locationLabel: String)
+    @Query("UPDATE MediaItemEntity SET uploadStatus = :status, serverFolder = :serverFolder WHERE fileHash IN (:fileHashes)")
+    suspend fun updateMediaItemStatusAndFolderByFileHash(
+        fileHashes: List<String>,
+        status: UploadStatus,
+        serverFolder: String?
+    )
 }

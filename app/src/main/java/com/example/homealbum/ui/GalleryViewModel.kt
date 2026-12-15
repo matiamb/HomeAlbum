@@ -291,7 +291,8 @@ class GalleryViewModel(
                     val info = infoByUri[photo.uri]
                     photo.copy(
                         uploadStatus = info?.uploadStatus ?: UploadStatus.NOT_UPLOADED,
-                        locationLabel = info?.locationLabel
+                        locationLabel = info?.locationLabel,
+                        serverFolder = info?.serverFolder
                         )
                 }
                 Triple(updatedFiles, groupPhotosByDate(updatedFiles), anchors)

@@ -13,5 +13,6 @@ data class MediaItemEntity(
     val uploadStatus: UploadStatus,
     val workerId: String? = null,
     val fileHash: String? = null,
-    val locationLabel: String? = null
+    val locationLabel: String? = null,
+    val serverFolder: String? = null
 )
