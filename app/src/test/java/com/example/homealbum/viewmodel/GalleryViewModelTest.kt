@@ -5,6 +5,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.work.OneTimeWorkRequest
 import com.example.homealbum.R
 import com.example.homealbum.data.ImageScreenRepository
+import com.example.homealbum.data.SyncResponse
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadResult
 import com.example.homealbum.model.UploadStatus
@@ -70,11 +71,11 @@ class FakeNetworkRepository() : ImageScreenRepository{
         TODO("Not yet implemented")
     }
 
-    override suspend fun syncMediaFiles(fileHashList: List<String>): List<String> {
+    override suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse {
         if (throwException){
             throw IOException()
         }
-        return emptyList()
+        return SyncResponse(emptyList())
     }
 
     override suspend fun getFileHash(uri: Uri): String? {

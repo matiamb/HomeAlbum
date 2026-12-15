@@ -114,7 +114,12 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
                     networkPhotoRepository.uploadPhoto(uri1, fileHash)
                 }
                 if (serverResponse.serverResponse != null && serverResponse.serverResponse!!.isSuccessful){
-                    uploadQueueRepository.updateMediaItemStatus(uri = uri1.toUri(), status = UploadStatus.UPLOADED, fileHash = serverResponse.fileHash, workerId = workerId)
+                    uploadQueueRepository.updateMediaItemStatus(
+                        uri = uri1.toUri(),
+                        status = UploadStatus.UPLOADED,
+                        fileHash = serverResponse.fileHash,
+                        workerId = workerId,
+                        serverFolder = serverResponse.serverFolder)
                     statusChanged = true
                     tempSuccessFiles++
                     if (!isStopped){

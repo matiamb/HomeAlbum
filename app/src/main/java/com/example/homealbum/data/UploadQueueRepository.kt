@@ -16,7 +16,7 @@ interface UploadQueueRepository{
     val storedMediaInfo: Flow<List<StoredMediaInfo>>
     suspend fun addMediaItemsToDb(mediaItemList: List<MediaItem>)
     suspend fun deleteMediaItemFromDb(uriSet: Set<Uri>)
-    suspend fun updateMediaItemStatus(uri: Uri, status: UploadStatus, fileHash: String?, workerId: String)
+    suspend fun updateMediaItemStatus(uri: Uri, status: UploadStatus, fileHash: String?, workerId: String, serverFolder: String? = null)
     suspend fun updateMediaItemStatus(uri: Uri, status: UploadStatus, workerId: String)
     suspend fun getPendingUploads(uploadStatus: UploadStatus, workerId: String): List<MediaItemUriHash>
     suspend fun prepareFilesForUpload(uriList: List<Uri>, status: UploadStatus, workerId: String)
@@ -25,11 +25,15 @@ interface UploadQueueRepository{
     suspend fun getAllUris(): List<Uri>
     suspend fun updateFileHash(uri: Uri, fileHash: String?)
     suspend fun getAllFileHashes(): List<String>
-    suspend fun updateMediaItemStatusByHash(fileHashList: List<String>, status: UploadStatus)
     suspend fun updateMediaItemStatusByUri(uri: String, status: UploadStatus)
     suspend fun prepareFilesForAutoUpload(status: UploadStatus, workerId: String)
     suspend fun resetInProgressUploads(status: UploadStatus)
     suspend fun updateLocationLabel(uri: Uri, locationLabel: String)
+    suspend fun updateMediaItemStatusAndFolderByHash(
+        fileHashList: List<String>,
+        status: UploadStatus,
+        serverFolder: String?
+    )
 }
 class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRepository{
     override val storedMediaInfo: Flow<List<StoredMediaInfo>> =
@@ -38,7 +42,8 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
                 StoredMediaInfo(
                     uri = it.uri.toUri(),
                     uploadStatus = it.uploadStatus,
-                    locationLabel = it.locationLabel
+                    locationLabel = it.locationLabel,
+                    serverFolder = it.serverFolder
                 )
             }
         }
@@ -69,10 +74,16 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
         uri: Uri,
         status: UploadStatus,
         fileHash: String?,
-        workerId: String
+        workerId: String,
+        serverFolder: String?
     ) {
         withContext(Dispatchers.IO){
-            mediaItemDao.updateMediaItemStatus(uri.toString(), status, fileHash, workerId)
+            mediaItemDao.updateMediaItemStatus(
+                uri.toString(),
+                status,
+                fileHash,
+                serverFolder,
+                workerId)
         }
     }
 
@@ -148,15 +159,6 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
         mediaItemDao.getAllFileHashes()
     }
 
-    override suspend fun updateMediaItemStatusByHash(
-        fileHashList: List<String>,
-        status: UploadStatus
-    ) {
-        withContext(Dispatchers.IO){
-            mediaItemDao.updateMediaItemStatusByFileHash(fileHashList, status)
-        }
-    }
-
     override suspend fun updateMediaItemStatusByUri(
         uri: String,
         status: UploadStatus
@@ -184,6 +186,23 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
     override suspend fun updateLocationLabel(uri: Uri, locationLabel: String) {
         withContext(Dispatchers.IO){
             mediaItemDao.updateLocationLabel(uri.toString(), locationLabel)
+        }
+    }
+
+    override suspend fun updateMediaItemStatusAndFolderByHash(
+        fileHashList: List<String>,
+        status: UploadStatus,
+        serverFolder: String?
+    ) {
+        if (fileHashList.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            fileHashList.chunked(500).forEach { hashChunk ->
+                mediaItemDao.updateMediaItemStatusAndFolderByFileHash(
+                    fileHashes = hashChunk,
+                    status = status,
+                    serverFolder = serverFolder
+                )
+            }
         }
     }
 }

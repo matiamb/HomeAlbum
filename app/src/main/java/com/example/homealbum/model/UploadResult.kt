@@ -6,5 +6,6 @@ import retrofit2.Response
 
 data class UploadResult (
     val fileHash: String?,
-    var serverResponse: Response<ResponseBody>? = null
+    var serverResponse: Response<ResponseBody>? = null,
+    val serverFolder: String? = null
 )
