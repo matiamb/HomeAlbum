@@ -79,7 +79,7 @@ class NetworkPhotoRepository(
 
         }
         val filePart = MultipartBody.Part.createFormData("file", fileName, mediaRequestBody)
-        val uploadResult = UploadResult(fileHash, null)
+        val uploadResult = UploadResult(fileHash, null, folderName)
         uploadResult.serverResponse = serverApiService.uploadPhoto(
             file = filePart,
             savedUrl = endpoint,
