@@ -25,7 +25,6 @@ interface UploadQueueRepository{
     suspend fun getAllUris(): List<Uri>
     suspend fun updateFileHash(uri: Uri, fileHash: String?)
     suspend fun getAllFileHashes(): List<String>
-    suspend fun updateMediaItemStatusByHash(fileHashList: List<String>, status: UploadStatus)
     suspend fun updateMediaItemStatusByUri(uri: String, status: UploadStatus)
     suspend fun prepareFilesForAutoUpload(status: UploadStatus, workerId: String)
     suspend fun resetInProgressUploads(status: UploadStatus)
@@ -158,15 +157,6 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
 
     override suspend fun getAllFileHashes(): List<String> = withContext(Dispatchers.IO){
         mediaItemDao.getAllFileHashes()
-    }
-
-    override suspend fun updateMediaItemStatusByHash(
-        fileHashList: List<String>,
-        status: UploadStatus
-    ) {
-        withContext(Dispatchers.IO){
-            mediaItemDao.updateMediaItemStatusByFileHash(fileHashList, status)
-        }
     }
 
     override suspend fun updateMediaItemStatusByUri(

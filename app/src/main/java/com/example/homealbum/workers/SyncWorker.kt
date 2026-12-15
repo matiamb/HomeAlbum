@@ -28,15 +28,27 @@ class SyncWorker(context: Context, workerParams: WorkerParameters) : CoroutineWo
                 return Result.success()
             }
             if (isStopped) return Result.failure()
-            val missingHashes = photoRepository.syncMediaFiles(hashList)
-            if (missingHashes.isNotEmpty()){
-                uploadQueueRepository.updateMediaItemStatusByHash(
-                    missingHashes, UploadStatus.NOT_UPLOADED)
-                }
-            val syncedList = hashList.toSet() - missingHashes.toSet()
-            if (syncedList.isNotEmpty()){
-                uploadQueueRepository.updateMediaItemStatusByHash(
-                    syncedList.toList(), UploadStatus.UPLOADED)
+            val syncResponse = photoRepository.syncMediaFiles(hashList)
+
+            if (syncResponse.missingHashes.isNotEmpty()) {
+                uploadQueueRepository.updateMediaItemStatusAndFolderByHash(
+                    fileHashList = syncResponse.missingHashes,
+                    status = UploadStatus.NOT_UPLOADED,
+                    serverFolder = null
+                )
+            }
+            //group hashes by folder
+            val hashesByFolder = syncResponse.storedFolders.entries.groupBy(
+                keySelector = { (_, folder) -> folder },
+                valueTransform = { (hash, _) -> hash }
+            )
+
+            hashesByFolder.forEach { (folder, hashes) ->
+                uploadQueueRepository.updateMediaItemStatusAndFolderByHash(
+                    fileHashList = hashes,
+                    status = UploadStatus.UPLOADED,
+                    serverFolder = folder
+                )
             }
             return Result.success()
         } catch (e: IOException){

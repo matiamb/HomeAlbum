@@ -37,8 +37,6 @@ interface MediaItemDao {
     fun updateFileHash(uri: String, fileHash: String?)
     @Query("SELECT fileHash FROM MediaItemEntity WHERE fileHash IS NOT NULL")
     fun getAllFileHashes(): List<String>
-    @Query("UPDATE MediaItemEntity SET uploadStatus = :status WHERE fileHash IN (:fileHash)")
-    fun updateMediaItemStatusByFileHash(fileHash: List<String>, status: UploadStatus)
     @Query("UPDATE MediaItemEntity SET uploadStatus = :status WHERE uri = :uri")
     fun updateMediaItemStatusByUri(uri: String, status: UploadStatus)
     @Query("UPDATE MediaItemEntity SET uploadStatus = :status WHERE uploadStatus IN ('PENDING', 'UPLOADING')")

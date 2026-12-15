@@ -29,7 +29,7 @@ interface ImageScreenRepository {
     suspend fun uploadPhoto(fileUriString: String, fileHash: String? = null): UploadResult
     suspend fun deleteMediaFile(uriList: List<Uri>): Response<ResponseBody>
     suspend fun uploadMultipleFiles(uriList: List<Uri>): Response<ResponseBody>
-    suspend fun syncMediaFiles(fileHashList: List<String>): List<String>
+    suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse
     suspend fun getFileHash(uri: Uri): String?
 }
 
@@ -145,14 +145,13 @@ class NetworkPhotoRepository(
         )
     }
 
-    override suspend fun syncMediaFiles(fileHashList: List<String>): List<String> = withContext(Dispatchers.IO){
+    override suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse = withContext(Dispatchers.IO){
         val settings = offlineSettingsRepository.userSettingsFlow.first()
         val serverIp = settings.serverIp
         val dynamicUrl = serverIp.trimEnd('/')
         val endpoint = "http://$dynamicUrl/api/v1/media/sync"
         val syncRequest = SyncRequest(fileHashList)
-        val serverResponse = serverApiService.syncFiles(endpoint, syncRequest)
-        serverResponse.missingHashes
+        serverApiService.syncFiles(endpoint, syncRequest)
     }
     private fun getFileNameFromUri(
         context: Context,
