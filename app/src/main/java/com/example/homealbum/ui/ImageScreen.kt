@@ -241,7 +241,14 @@ fun ImageRoll(
             val animatedOffset by animateOffsetAsState(targetValue = offset, label = "offset")
             val context = LocalContext.current
             val imageKey = "media-$page-${mediaItem.uri}"
-            val fullImageKey = "media-${mediaItem}"
+            val fullImageKey = "media-${mediaItem.uri}"
+            val imageRequest = remember(mediaItem.uri, imageKey, fullImageKey) {
+                ImageRequest.Builder(context)
+                    .data(mediaItem.uri)
+                    .placeholderMemoryCacheKey(imageKey)
+                    .memoryCacheKey(fullImageKey)
+                    .build()
+            }
             val asyncImageModifier = if (isCurrentPage){
                 Modifier
                     .fillMaxSize()
@@ -293,11 +300,7 @@ fun ImageRoll(
                 )
             } else {
                 AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(mediaItem.uri)
-                        .placeholderMemoryCacheKey(imageKey)
-                        .memoryCacheKey(fullImageKey)
-                        .build(),
+                    model = imageRequest,
                     contentDescription = "",
                     modifier = asyncImageModifier
                     ,contentScale = ContentScale.Fit
