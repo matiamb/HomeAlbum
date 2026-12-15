@@ -71,4 +71,5 @@
     <string name="upload_queued_card_msg">Upload queued, waiting for network or battery…</string>
     <string name="sync_and_upload_in_progress_card_msg">Sync and upload in progress…</string>
     <string name="sync_and_upload_queued_card_msg">Sync and upload queued, waiting for network or battery…</string>
+    <string name="homealbum_root_folder">HomeAlbum Root Folder</string>
 </resources>

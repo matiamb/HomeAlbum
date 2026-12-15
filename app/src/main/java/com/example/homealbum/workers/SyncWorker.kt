@@ -38,12 +38,12 @@ class SyncWorker(context: Context, workerParams: WorkerParameters) : CoroutineWo
                 )
             }
             //group hashes by folder
-            val hashesByFolder = syncResponse.storedFolders.entries.groupBy(
+            val hashesByFolder = syncResponse.storedFolders?.entries?.groupBy(
                 keySelector = { (_, folder) -> folder },
                 valueTransform = { (hash, _) -> hash }
             )
 
-            hashesByFolder.forEach { (folder, hashes) ->
+            hashesByFolder?.forEach { (folder, hashes) ->
                 uploadQueueRepository.updateMediaItemStatusAndFolderByHash(
                     fileHashList = hashes,
                     status = UploadStatus.UPLOADED,

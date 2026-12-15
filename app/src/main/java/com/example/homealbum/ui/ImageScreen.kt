@@ -19,7 +19,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -181,8 +183,11 @@ fun ImageScreen(
                 modifier = Modifier.fillMaxSize()
             )
             ImageTopMetadataOverlay(
-                locationLabel = currentMediaItem?.locationLabel,
-                visible = hasLocationPermission && !isZoomed,
+                locationLabel = currentMediaItem?.locationLabel?.takeIf { hasLocationPermission },
+                serverFolder = currentMediaItem
+                    ?.takeIf { it.uploadStatus == UploadStatus.UPLOADED }
+                    ?.serverFolder,
+                visible = !isZoomed,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(top = 12.dp, start = 16.dp, end = 16.dp)
@@ -526,38 +531,67 @@ fun VideoPlayer(
 fun ImageTopMetadataOverlay(
     locationLabel: String?,
     visible: Boolean,
+    serverFolder: String?,
     modifier: Modifier = Modifier
 ) {
     // Both null (unchecked/offline) and "" (checked, no GPS) stay hidden via isNullOrBlank().
+    val showLocation = !locationLabel.isNullOrBlank()
+    val showServerFolder = serverFolder != null
     AnimatedVisibility(
-        visible = visible && !locationLabel.isNullOrBlank(),
+        visible = visible && (showLocation || showServerFolder),
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = modifier
     ) {
         Surface(
-            shape = RoundedCornerShape(50),
+            shape = RoundedCornerShape(16.dp),
             color = Color.Black.copy(alpha = 0.6f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.LocationOn,
-                    contentDescription = "",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = locationLabel.orEmpty(),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+
+                if (showLocation) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = "",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = locationLabel.orEmpty(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (showServerFolder) {
+                    val folderText = serverFolder
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: stringResource(R.string.homealbum_root_folder)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(R.drawable.server_folder_24px),
+                            contentDescription = "",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = folderText,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
@@ -578,6 +612,7 @@ private fun sharePhoto(context: Context, uri: Uri){
 private fun ImageTopMetadataOverlayPreview() {
     ImageTopMetadataOverlay(
         locationLabel = "Buenos Aires, Argentina",
+        serverFolder = "test/folder",
         visible = true,
         modifier = Modifier.padding(16.dp)
     )
