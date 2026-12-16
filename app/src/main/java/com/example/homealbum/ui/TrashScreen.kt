@@ -352,9 +352,9 @@ private fun TrashExpirationBadge(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Icon(
-                painter = painterResource(R.drawable.outline_schedule_24),
+                painter = painterResource(R.drawable.auto_delete_24px),
                 contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(20.dp)
             )
             Text(
                 text = "${daysRemaining}d",
