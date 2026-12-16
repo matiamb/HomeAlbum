@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.homealbum.HomeAlbumApplication
 import com.example.homealbum.data.PhotoRepository
+import com.example.homealbum.model.TrashedMediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +30,11 @@ class TrashViewModel(
                 }
                 val trashedFilesList = photoRepository.getTrashedFiles()
                 _trashUiState.update {
-                    it.copy(trashedFilesList = trashedFilesList)
+                    it.copy(trashedFilesList = trashedFilesList.map { item ->
+                        TrashedMediaItem(
+                            mediaItem = item
+                        )
+                    })
                 }
                 _trashUiState.update {
                     it.copy(isRefreshing = false)
