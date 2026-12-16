@@ -2,7 +2,6 @@ package com.example.homealbum.data
 
 import android.content.ContentResolver
 import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -13,6 +12,7 @@ import android.util.Size
 import androidx.activity.result.IntentSenderRequest
 import androidx.annotation.RequiresApi
 import com.example.homealbum.model.MediaItem
+import com.example.homealbum.model.TrashedMediaItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,7 +24,7 @@ interface PhotoRepository{
         width: Int,
         height: Int
     ): Bitmap?
-    suspend fun getTrashedFiles(): List<MediaItem>
+    suspend fun getTrashedFiles(): List<TrashedMediaItem>
     suspend fun restoreFiles(uriSet: Set<Uri>): IntentSenderRequest?
 }
 class OfflinePhotoRepository(private val context: Context) : PhotoRepository {
@@ -149,15 +149,16 @@ class OfflinePhotoRepository(private val context: Context) : PhotoRepository {
 
 
     @RequiresApi(Build.VERSION_CODES.R)
-    override suspend fun getTrashedFiles(): List<MediaItem> = withContext(Dispatchers.IO) {
-        val trashedFilesList = mutableListOf<MediaItem>()
+    override suspend fun getTrashedFiles(): List<TrashedMediaItem> = withContext(Dispatchers.IO) {
+        val trashedFilesList = mutableListOf<TrashedMediaItem>()
 
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
         val columns = arrayOf(
             MediaStore.Files.FileColumns._ID,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
-            MediaStore.Files.FileColumns.DATE_TAKEN
+            MediaStore.Files.FileColumns.DATE_TAKEN,
+            MediaStore.Files.FileColumns.DATE_EXPIRES
         )
 
         val queryArgs = Bundle().apply {
@@ -176,11 +177,13 @@ class OfflinePhotoRepository(private val context: Context) : PhotoRepository {
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
             val typeColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
             val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
+            val expiresColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_EXPIRES)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 val mediaType = cursor.getInt(typeColumn)
                 val dateTaken = cursor.getLong(dateColumn)
+                val expires = if (cursor.isNull(expiresColumn)) null else cursor.getLong(expiresColumn)
                 val mediaItem: MediaItem =
                     if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) {
                         MediaItem(
@@ -211,7 +214,12 @@ class OfflinePhotoRepository(private val context: Context) : PhotoRepository {
                         )
                     }
 
-                trashedFilesList.add(mediaItem)
+                trashedFilesList.add(
+                    TrashedMediaItem(
+                        mediaItem = mediaItem,
+                        dateExpiresSeconds = expires
+                    )
+                )
             }
         }
         return@withContext trashedFilesList

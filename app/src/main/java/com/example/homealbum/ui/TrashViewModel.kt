@@ -10,17 +10,22 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.homealbum.HomeAlbumApplication
 import com.example.homealbum.data.PhotoRepository
+import com.example.homealbum.model.TrashedMediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
 
 class TrashViewModel(
-    private val photoRepository: PhotoRepository
+    private val photoRepository: PhotoRepository,
+    private val currentTimeMillis: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     private val _trashUiState = MutableStateFlow(TrashUiState())
     val trashUiState: StateFlow<TrashUiState> = _trashUiState.asStateFlow()
+
     fun loadTrashedFiles(){
         viewModelScope.launch {
             try {
@@ -28,11 +33,19 @@ class TrashViewModel(
                     it.copy(isRefreshing = true)
                 }
                 val trashedFilesList = photoRepository.getTrashedFiles()
-                _trashUiState.update {
-                    it.copy(trashedFilesList = trashedFilesList)
+                val now = currentTimeMillis()
+                val trashedItems = trashedFilesList.map { item ->
+                    item.copy(
+                        daysRemaining = calculateDaysRemaining(
+                            dateExpiresSeconds = item.dateExpiresSeconds,
+                            nowMillis = now
+                        )
+                    )
                 }
                 _trashUiState.update {
-                    it.copy(isRefreshing = false)
+                    it.copy(
+                        isRefreshing = false,
+                        trashedFilesList = trashedItems )
                 }
             } catch (e: SecurityException){
                 _trashUiState.update {
@@ -68,6 +81,19 @@ class TrashViewModel(
 
             }
         }
+    }
+    private fun calculateDaysRemaining(
+        dateExpiresSeconds: Long?,
+        nowMillis: Long
+    ): Int? {
+        if (dateExpiresSeconds == null || dateExpiresSeconds <= 0L) return null
+
+        val expiresMillis = dateExpiresSeconds * 1000L
+        val remainingMillis = expiresMillis - nowMillis
+        if (remainingMillis <= 0L) return 0
+
+        val millisPerDay = TimeUnit.DAYS.toMillis(1).toDouble()
+        return ceil(remainingMillis / millisPerDay).toInt()
     }
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

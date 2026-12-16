@@ -6,14 +6,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,15 +20,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ElevatedCard
@@ -52,14 +49,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -67,7 +62,7 @@ import coil.request.ImageRequest
 import com.example.homealbum.R
 import com.example.homealbum.model.MediaItem
 import androidx.core.net.toUri
-import coil.compose.AsyncImagePainter
+import com.example.homealbum.model.TrashedMediaItem
 import com.example.homealbum.ui.components.BaseTooltip
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -175,8 +170,8 @@ fun TrashGrid(
         ) {
             items(items = trashUiState.trashedFilesList){ item ->
                 TrashImageThumbnail(
-                    mediaItem = item,
-                    trashUiState = trashUiState,
+                    trashedMediaItem = item,
+                    isSelected = item.mediaItem.uri in trashUiState.multipleSelectionSet,
                     onImageClicked = onImageClicked,
                     onImageLongClick = onImageLongClick
                 )
@@ -187,28 +182,28 @@ fun TrashGrid(
 @RequiresApi(Build.VERSION_CODES.Q)
 @Composable
 fun TrashImageThumbnail(
-    mediaItem: MediaItem,
-    trashUiState: TrashUiState,
+    trashedMediaItem: TrashedMediaItem,
+    isSelected: Boolean,
     onImageClicked: (Uri) -> Unit,
     onImageLongClick: (Uri) -> Unit,
     modifier: Modifier = Modifier
 ){
     val context = LocalContext.current
-    val imageKey = "media-${mediaItem.uri}"
+    val imageKey = "media-${trashedMediaItem.mediaItem.uri}"
     val haptic = LocalHapticFeedback.current
     val selectedPadding by animateDpAsState(
-        targetValue = if (trashUiState.multipleSelectionSet.isNotEmpty()
-            && trashUiState.multipleSelectionSet.contains(mediaItem.uri)){
+        targetValue = if (isSelected){
             8.dp
         } else {
             0.dp
         }
     )
-    val thumbnail = if (mediaItem.isVideo){
-        mediaItem.thumbnail
+    val thumbnail = if (trashedMediaItem.mediaItem.isVideo){
+        trashedMediaItem.mediaItem.thumbnail
     } else{
-        mediaItem.uri
+        trashedMediaItem.mediaItem.uri
     }
+    val daysRemaining = trashedMediaItem.daysRemaining
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.animateContentSize()
@@ -224,32 +219,36 @@ fun TrashImageThumbnail(
                 //.clickable(true, onClick = { onImageClicked(index) }),
                 .combinedClickable(
                     enabled = true,
-                    onClick = { onImageClicked(mediaItem.uri) },
+                    onClick = { onImageClicked(trashedMediaItem.mediaItem.uri) },
                     onLongClick = {
                         haptic.performHapticFeedback(
                             hapticFeedbackType = HapticFeedbackType.LongPress
                         )
-                        onImageLongClick(mediaItem.uri)
+                        onImageLongClick(trashedMediaItem.mediaItem.uri)
                     }
                 )
                 .padding(selectedPadding),
             contentScale = ContentScale.Crop
         )
-        if (mediaItem.isVideo){
+        if (trashedMediaItem.mediaItem.isVideo){
             Icon(
                 Icons.Filled.PlayArrow,
                 contentDescription = ""
             )
         }
-        if (trashUiState.multipleSelectionSet.isNotEmpty()){
-            if (trashUiState.multipleSelectionSet.contains(mediaItem.uri)){
-                Icon(
-                    painterResource(R.drawable.baseline_check_circle_24),
-                    contentDescription = "",
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
+        if (daysRemaining != null){
+            TrashExpirationBadge(
+                daysRemaining = daysRemaining,
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+            )
+        }
+        if (isSelected){
+            Icon(
+                painterResource(R.drawable.baseline_check_circle_24),
+                contentDescription = "",
+                modifier = Modifier.align(Alignment.BottomEnd),
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -337,6 +336,33 @@ fun TrashCardNotice(
         }
     }
 }
+@Composable
+private fun TrashExpirationBadge(
+    daysRemaining: Int,
+    modifier: Modifier = Modifier
+){
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = modifier
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.auto_delete_24px),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "${daysRemaining}d",
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
 
 @RequiresApi(Build.VERSION_CODES.Q)
 @Preview
@@ -347,7 +373,9 @@ private fun TrashGridPreview(){
         MediaItem(uri = "".toUri(), isVideo = false, dateTaken = 0L, null),
         MediaItem(uri = "".toUri(), isVideo = false, dateTaken = 0L, null)
     )
-    val trashUiState = TrashUiState(trashedFilesList = fakeItems)
+    val trashUiState = TrashUiState(trashedFilesList = fakeItems.map { item ->
+        TrashedMediaItem(mediaItem = item, daysRemaining = 21)
+    })
     Surface(
 
     ) {
