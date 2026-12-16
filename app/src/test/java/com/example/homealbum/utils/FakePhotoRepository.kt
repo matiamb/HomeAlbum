@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.result.IntentSenderRequest
 import com.example.homealbum.data.PhotoRepository
 import com.example.homealbum.model.MediaItem
+import com.example.homealbum.model.TrashedMediaItem
 import io.mockk.mockk
 
 class FakePhotoRepository() : PhotoRepository{
@@ -48,14 +49,14 @@ class FakePhotoRepository() : PhotoRepository{
         TODO("Not yet implemented")
     }
 
-    override suspend fun getTrashedFiles(): List<MediaItem> {
+    override suspend fun getTrashedFiles(): List<TrashedMediaItem> {
         return if (failToLoad){
             throw SecurityException()
         } else {
             listOf(
-                media1,
-                media2,
-                media3
+                TrashedMediaItem(media1),
+                TrashedMediaItem(media2),
+                TrashedMediaItem(media3)
             )
         }
     }

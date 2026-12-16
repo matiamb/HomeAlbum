@@ -34,11 +34,10 @@ class TrashViewModel(
                 }
                 val trashedFilesList = photoRepository.getTrashedFiles()
                 val now = currentTimeMillis()
-                val trashedItems =trashedFilesList.map { item ->
-                    TrashedMediaItem(
-                        mediaItem = item,
+                val trashedItems = trashedFilesList.map { item ->
+                    item.copy(
                         daysRemaining = calculateDaysRemaining(
-                            dateExpiresSeconds = null,
+                            dateExpiresSeconds = item.dateExpiresSeconds,
                             nowMillis = now
                         )
                     )
