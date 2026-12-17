@@ -81,7 +81,7 @@ class FakeUploadScheduler() : UploadScheduler {
     }
 
     override fun cancelAutoUpload() {
-        TODO("Not yet implemented")
+
     }
 
     override fun buildRequest(workerId: String): OneTimeWorkRequest {
