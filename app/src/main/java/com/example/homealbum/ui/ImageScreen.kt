@@ -99,7 +99,7 @@ fun ImageScreen(
 ){
     val uiState = galleryViewModel.galleryUiState.collectAsState()
     val openAlertDialog = remember{mutableStateOf(false)}
-    val safeInitialPage = minOf(initialPageIndex, uiState.value.photoList.size - 1)
+    val safeInitialPage = minOf(initialPageIndex, uiState.value.photoList.size - 1).coerceAtLeast(0)
     val pagerState = rememberPagerState(
         initialPage = safeInitialPage,
         pageCount = {uiState.value.photoList.size}

@@ -134,9 +134,7 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
                     if (!isStopped){
                         UploadNotificationHelper.showUploadNotification(
                             applicationContext,
-                            applicationContext.getString(R.string.file_could_not_be_uploaded) + "${
-                                serverResponse.serverResponse!!.errorBody()?.string()
-                            }",
+                            applicationContext.getString(R.string.file_could_not_be_uploaded) + serverResponse.serverResponse?.errorBody()?.string().orEmpty(),
                             notificationId,
                             true
                         )
