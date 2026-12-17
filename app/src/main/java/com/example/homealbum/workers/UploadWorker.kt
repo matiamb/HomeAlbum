@@ -26,6 +26,8 @@ import com.example.homealbum.HomeAlbumApplication
 import com.example.homealbum.MainActivity
 import com.example.homealbum.R
 import com.example.homealbum.model.UploadStatus
+import com.example.homealbum.workers.UploadNotificationHelper.NOTIFICATION_ID
+import com.example.homealbum.workers.UploadNotificationHelper.NOTIFICATION_ID_FOREGROUND
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -36,8 +38,6 @@ import kotlin.time.Duration.Companion.milliseconds
 class UploadWorker(context: Context, workerParams: WorkerParameters) : CoroutineWorker(context, workerParams){
     companion object {
         const val WORKER_ID = "worker_id"
-        const val NOTIFICATION_ID = 1
-        const val NOTIFICATION_ID_FOREGROUND = 2
         const val JOB_TYPE = "job_type"
     }
     private val networkPhotoRepository = (context as HomeAlbumApplication).container.networkPhotoRepository
@@ -88,7 +88,6 @@ class UploadWorker(context: Context, workerParams: WorkerParameters) : Coroutine
         } else {
             NOTIFICATION_ID
         }
-        //setForeground(getForegroundInfo())
         if (jobType == AUTOMATIC_UPLOAD_TAG){
             UploadNotificationHelper.showUploadNotification(
                 applicationContext,

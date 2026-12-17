@@ -16,11 +16,6 @@ import retrofit2.http.Query
 import retrofit2.http.Url
 
 interface ServerApiService{
-    @GET
-    suspend fun checkIfPhotoExist(
-        @Url dynamicUrl: String,
-        @Query("fileHash") fileHash: String?
-    ): Response<ResponseBody>
     @Multipart
     @POST
     suspend fun uploadPhoto(
@@ -42,14 +37,6 @@ interface ServerApiService{
     suspend fun checkDiskSpace(
         @Url savedUrl: String
     ): DiskSpaceResponse
-    @Multipart
-    @POST
-    suspend fun uploadMultipleFiles(
-        @Part fileList: List<MultipartBody.Part>,
-        @Url savedUrl: String,
-        @Query("fileHash") fileHashList: List<String>,
-        @Part("folderName") folderName: RequestBody
-    ): Response<ResponseBody>
     @POST
     suspend fun syncFiles(
         @Url savedUrl: String,

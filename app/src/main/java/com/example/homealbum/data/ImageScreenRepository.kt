@@ -25,10 +25,8 @@ import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
 
 interface ImageScreenRepository {
-    suspend fun checkIfPhotoExist(uri: Uri): Response<ResponseBody>
     suspend fun uploadPhoto(fileUriString: String, fileHash: String? = null): UploadResult
     suspend fun deleteMediaFile(uriList: List<Uri>): Response<ResponseBody>
-    suspend fun uploadMultipleFiles(uriList: List<Uri>): Response<ResponseBody>
     suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse
     suspend fun getFileHash(uri: Uri): String?
 }
@@ -38,15 +36,6 @@ class NetworkPhotoRepository(
     private val offlineSettingsRepository: SettingsRepository,
     private val context: Context
 ) : ImageScreenRepository{
-
-    override suspend fun checkIfPhotoExist(uri: Uri): Response<ResponseBody> = withContext(Dispatchers.IO){
-        val fileHash = getFileHash(uri)
-        val settings = offlineSettingsRepository.userSettingsFlow.first()
-        val serverIp = settings.serverIp
-        val dynamicUrl = serverIp.trimEnd('/')
-        val endpoint = "http://$dynamicUrl/api/v1/media/exists"
-        serverApiService.checkIfPhotoExist(endpoint, fileHash)
-    }
 
     override suspend fun uploadPhoto(
         fileUriString: String,
@@ -97,52 +86,6 @@ class NetworkPhotoRepository(
             hashList.add(getFileHash(uri))
         }
         serverApiService.deleteMediaFile(endpoint, hashList)
-    }
-
-    override suspend fun uploadMultipleFiles(uriList: List<Uri>) = withContext(Dispatchers.IO){
-        val settings = offlineSettingsRepository.userSettingsFlow.first()
-        val serverIp = settings.serverIp
-        val folderName = settings.serverFolderName
-        val fileToUploadList = mutableListOf<FileToUpload>()
-        val folderRequestBody = folderName.toRequestBody("text/plain".toMediaTypeOrNull())
-
-        val dynamicUrl = serverIp.trimEnd('/')
-        val endpoint = "http://$dynamicUrl/api/v1/media/multipleUpload"
-        if (serverIp.isBlank()){
-            throw IllegalArgumentException("Please enter a valid ip")
-        }
-        for (uri in uriList){
-            val fileHash = getFileHash(uri)
-            val contentResolver = context.contentResolver
-            val mimeType = contentResolver.getType(uri) ?: "application/octet_stream"
-            val fileName = getFileNameFromUri(context, uri) ?: "unnamed_file"
-
-            val mediaRequestBody = object : RequestBody() {
-                override fun contentType(): MediaType? = mimeType.toMediaTypeOrNull()
-
-                override fun writeTo(sink: BufferedSink) {
-                    contentResolver.openInputStream(uri)?.use { inputStream ->
-                        sink.writeAll(inputStream.source())
-                    }
-                }
-
-            }
-            val filePart = MultipartBody.Part.createFormData("file", fileName, mediaRequestBody)
-            fileToUploadList.add(
-                FileToUpload(
-                    filePart = filePart,
-                    fileHash = fileHash!!
-                )
-            )
-        }
-        val files = fileToUploadList.map { it.filePart }
-        val hashes = fileToUploadList.map { it.fileHash }
-        serverApiService.uploadMultipleFiles(
-            fileList = files,
-            savedUrl = endpoint,
-            fileHashList = hashes,
-            folderName = folderRequestBody
-        )
     }
 
     override suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse = withContext(Dispatchers.IO){

@@ -216,7 +216,6 @@ fun TrashImageThumbnail(
             contentDescription = "",
             modifier = Modifier
                 .height(150.dp)
-                //.clickable(true, onClick = { onImageClicked(index) }),
                 .combinedClickable(
                     enabled = true,
                     onClick = { onImageClicked(trashedMediaItem.mediaItem.uri) },

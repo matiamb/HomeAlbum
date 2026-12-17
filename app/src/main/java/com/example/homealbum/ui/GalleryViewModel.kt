@@ -138,9 +138,6 @@ class GalleryViewModel(
                 val workerId = generateWorkerId()
                 uploadQueueRepository.prepareFilesForUpload(listOf(uri), UploadStatus.PENDING, workerId)
                 uploadScheduler.scheduleUpload(setOf(uri), workerId, userSettings.value.allowUploadMobileData)
-                _galleryUiState.update {
-                    it.copy()
-                }
             } else {
                 _toastMessage.emit(ToastText(message = R.string.local_backup_is_disabled_msg))
             }

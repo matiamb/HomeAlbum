@@ -42,19 +42,6 @@ import retrofit2.Response
 class FakeNetworkRepository() : ImageScreenRepository{
     var photoExists = false
     var throwException = false
-    override suspend fun checkIfPhotoExist(uri: Uri): Response<ResponseBody> {
-        when {
-            photoExists && !throwException -> {
-                return Response.success("OK".toResponseBody())
-            }
-            !photoExists && !throwException -> {
-                return Response.error<ResponseBody>(404, "Not found".toResponseBody())
-            }
-            else -> {
-                throw IOException()
-            }
-        }
-    }
 
     override suspend fun uploadPhoto(
         fileUriString: String,
