@@ -15,6 +15,7 @@ import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
 import com.example.homealbum.workers.AutoUploadCoordinatorScheduler
+import com.example.homealbum.workers.UploadScheduler
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,7 +32,8 @@ import okio.IOException
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val uploadQueueRepository: UploadQueueRepository,
-    private val coordinatorUploadScheduler: AutoUploadCoordinatorScheduler
+    private val coordinatorUploadScheduler: AutoUploadCoordinatorScheduler,
+    private val uploadScheduler: UploadScheduler
 ) : ViewModel() {
     val userSettings: StateFlow<UserSettings> = settingsRepository.userSettingsFlow.stateIn(
         scope = viewModelScope,
@@ -126,6 +128,7 @@ class SettingsViewModel(
                 scheduleAutoUpload()
             } else {
                 coordinatorUploadScheduler.cancelCoordinator()
+                uploadScheduler.cancelAutoUpload()
                 uploadQueueRepository.resetInProgressUploads(UploadStatus.NOT_UPLOADED)
             }
         }
@@ -176,7 +179,8 @@ class SettingsViewModel(
                 SettingsViewModel(
                     settingsRepository = settingRepository,
                     uploadQueueRepository = uploadQueueRepository,
-                    coordinatorUploadScheduler = application.container.syncUploadCoordinator
+                    coordinatorUploadScheduler = application.container.syncUploadCoordinator,
+                    uploadScheduler = application.container.uploadScheduler
                 )
             }
         }
