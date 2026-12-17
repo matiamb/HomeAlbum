@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.DiskSpace
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UserSettings
@@ -30,6 +31,7 @@ interface SettingsRepository {
     suspend fun saveMobileDataUpload(allowUpload : Boolean)
     suspend fun checkServerDiskSpace(serverIp: String): DiskSpace
     suspend fun saveAutomaticBackupEnabled(isAutomaticBackupEnabled: Boolean)
+    suspend fun saveAutoUploadFrequency(frequency: AutoUploadFrequency)
 }
 
 class OfflineSettingsRepository(
@@ -42,15 +44,18 @@ class OfflineSettingsRepository(
         val IS_BACKUP_ENABLED = booleanPreferencesKey(name = "is_backup_enabled")
         val ALLOW_UPLOAD_MOBILE_DATA = booleanPreferencesKey(name = "allow_upload_mobile_data")
         val IS_AUTOMATIC_BACKUP_ENABLED = booleanPreferencesKey(name = "is_automatic_backup_enabled")
+        val AUTO_UPLOAD_FREQUENCY = stringPreferencesKey(name = "auto_upload_frequency")
     }
 
     override val userSettingsFlow: Flow<UserSettings> = dataStore.data.map { preferences ->
+        val savedName = preferences[PreferencesKeys.AUTO_UPLOAD_FREQUENCY]
         UserSettings(
             serverIp = preferences[PreferencesKeys.SERVER_IP] ?: "",
             serverFolderName = preferences[PreferencesKeys.FOLDER_NAME] ?: "",
             isBackupEnabled = preferences[PreferencesKeys.IS_BACKUP_ENABLED] ?: false,
             allowUploadMobileData = preferences[PreferencesKeys.ALLOW_UPLOAD_MOBILE_DATA] ?: false,
-            isAutomaticBackupEnabled = preferences[PreferencesKeys.IS_AUTOMATIC_BACKUP_ENABLED] ?: false
+            isAutomaticBackupEnabled = preferences[PreferencesKeys.IS_AUTOMATIC_BACKUP_ENABLED] ?: false,
+            autoUploadFrequency = AutoUploadFrequency.entries.find { it.name == savedName } ?: AutoUploadFrequency.DAILY
         )
     }
     private val _serverConnectionFlow = MutableStateFlow(ServerConnectionStatus.FAILED)
@@ -110,6 +115,12 @@ class OfflineSettingsRepository(
     override suspend fun saveAutomaticBackupEnabled(isAutomaticBackupEnabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.IS_AUTOMATIC_BACKUP_ENABLED] = isAutomaticBackupEnabled
+        }
+    }
+
+    override suspend fun saveAutoUploadFrequency(frequency: AutoUploadFrequency) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUTO_UPLOAD_FREQUENCY] = frequency.name
         }
     }
 }

@@ -10,6 +10,7 @@ import com.example.homealbum.HomeAlbumApplication
 import com.example.homealbum.R
 import com.example.homealbum.data.SettingsRepository
 import com.example.homealbum.data.UploadQueueRepository
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
@@ -129,12 +130,21 @@ class SettingsViewModel(
             }
         }
     }
+    fun saveAutoUploadFrequency(frequency: AutoUploadFrequency){
+        viewModelScope.launch {
+            settingsRepository.saveAutoUploadFrequency(frequency)
+            val currentSettings = getCurrentUserSettings()
+            if (currentSettings.isBackupEnabled && currentSettings.isAutomaticBackupEnabled){
+                coordinatorUploadScheduler.scheduleSyncUpload(generateWorkerId(), frequency = frequency)
+            }
+        }
+    }
     private suspend fun scheduleAutoUpload(){
         val userSettings = getCurrentUserSettings()
         if (userSettings.isBackupEnabled && userSettings.isAutomaticBackupEnabled){
             val workerId = generateWorkerId()
             uploadQueueRepository.prepareFilesForAutoUpload(UploadStatus.PENDING, workerId)
-            coordinatorUploadScheduler.scheduleSyncUpload(workerId)
+            coordinatorUploadScheduler.scheduleSyncUpload(workerId, userSettings.autoUploadFrequency)
         }
     }
     init {

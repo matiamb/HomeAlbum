@@ -72,4 +72,9 @@
     <string name="sync_and_upload_in_progress_card_msg">Sync and upload in progress…</string>
     <string name="sync_and_upload_queued_card_msg">Sync and upload queued, waiting for network or battery…</string>
     <string name="homealbum_root_folder">HomeAlbum Root Folder</string>
+    <string name="auto_upload_frequency_label">Frequency: %1$s</string>
+    <string name="auto_upload_frequency_twice_a_day">Twice a day</string>
+    <string name="auto_upload_frequency_daily">Every day</string>
+    <string name="auto_upload_frequency_three_days">Every 3 days</string>
+    <string name="auto_upload_frequency_weekly">Every week</string>
 </resources>

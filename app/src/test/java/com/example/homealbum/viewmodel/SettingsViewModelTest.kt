@@ -2,6 +2,7 @@ package com.example.homealbum.viewmodel
 
 import com.example.homealbum.R
 import com.example.homealbum.data.SettingsRepository
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.DiskSpace
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UserSettings
@@ -264,6 +265,23 @@ class SettingsViewModelTest {
             val settingsUiState = settingsViewModelTest.settingsUiState.value
             assertEquals(ServerConnectionStatus.CONNECTED, settingsUiState.serverConnectionStatus)
             assertEquals(updatedDiskSpace, settingsUiState.serverDiskSpace)
+        }
+    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun saveAutoUploadFrequency_backupAndAutoBackupEnabled_savesFrequencyAndSchedulesCoordinator(){
+        runTest {
+            fakeCoordinatorScheduler.coordinatorScheduled = false
+            fakeSettingsRepository.saveBackupEnabled(true)
+            fakeSettingsRepository.saveAutomaticBackupEnabled(true)
+
+            settingsViewModelTest.saveAutoUploadFrequency(AutoUploadFrequency.WEEKLY)
+            advanceUntilIdle()
+
+            val savedSettings = fakeSettingsRepository.userSettingsFlow.first()
+            assertEquals(AutoUploadFrequency.WEEKLY, savedSettings.autoUploadFrequency)
+            assertEquals(true, fakeCoordinatorScheduler.coordinatorScheduled)
+            assertEquals(AutoUploadFrequency.WEEKLY, fakeCoordinatorScheduler.autoUploadFrequency)
         }
     }
 }
