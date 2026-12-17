@@ -113,13 +113,7 @@ class GalleryViewModel(
         }
     }
     fun removeMediaFromServer(uriSet: Set<Uri>){
-        viewModelScope.launch {
-            try {
-                deleteScheduler.scheduleDelete(uriSet)
-            } catch (e: IOException){
-                deleteScheduler.scheduleDelete(uriSet)
-            }
-        }
+        deleteScheduler.scheduleDelete(uriSet)
     }
     fun removeThrashedPhotoFromUi(uriSet: Set<Uri>){
         _rawPhotoList.update { currentList ->

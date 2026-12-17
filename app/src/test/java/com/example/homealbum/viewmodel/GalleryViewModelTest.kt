@@ -8,10 +8,8 @@ import com.example.homealbum.data.ImageScreenRepository
 import com.example.homealbum.data.SyncResponse
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadResult
-import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.GalleryViewModel
-import com.example.homealbum.utils.FakeCoordinatorScheduler
 import com.example.homealbum.utils.FakeMediaLocationRepository
 import com.example.homealbum.utils.FakePhotoRepository
 import com.example.homealbum.utils.FakeSettingsRepository
@@ -25,12 +23,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,10 +47,6 @@ class FakeNetworkRepository() : ImageScreenRepository{
     }
 
     override suspend fun deleteMediaFile(uriList: List<Uri>): Response<ResponseBody> {
-        TODO("Not yet implemented")
-    }
-
-    override suspend fun uploadMultipleFiles(uriList: List<Uri>): Response<ResponseBody> {
         TODO("Not yet implemented")
     }
 

@@ -1,24 +1,8 @@
 <resources>
     <string name="app_name">HomeAlbum</string>
-    <string name="image_1">Image 1</string>
-    <string name="image_2">Image 2</string>
-    <string name="image_3">Image 3</string>
-    <string name="image_4">Image 4</string>
-    <string name="image_5">Image 5</string>
-    <string name="image_6">Image 6</string>
-    <string name="image_7">Image 7</string>
-    <string name="image_8">Image 8</string>
-    <string name="image_9">Image 9</string>
-    <string name="image_10">Image 10</string>
-    <string name="image_11">Image 11</string>
-    <string name="image_12">Image 12</string>
-    <string name="image_13">Image 13</string>
-    <string name="image_14">Image 14</string>
     <string name="request_permission_fab">Request Permission</string>
     <string name="local_backup_is_disabled_msg">Local backup is disabled!</string>
     <string name="connection_error_msg">Connection error: Check your server or ip</string>
-    <string name="photo_exists_on_the_server_msg">Photo exists in server</string>
-    <string name="file_not_found_in_server_msg">File not found in server</string>
     <string name="failed_to_load_local_photos_msg">Failed to load local photos</string>
     <string name="enable_local_server_backup">Enable local server backup?</string>
     <string name="settings">Settings</string>

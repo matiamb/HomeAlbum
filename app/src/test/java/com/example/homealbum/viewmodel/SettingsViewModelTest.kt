@@ -1,19 +1,15 @@
 package com.example.homealbum.viewmodel
 
 import com.example.homealbum.R
-import com.example.homealbum.data.SettingsRepository
 import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.DiskSpace
 import com.example.homealbum.model.ServerConnectionStatus
-import com.example.homealbum.model.UserSettings
 import com.example.homealbum.ui.SettingsViewModel
 import com.example.homealbum.utils.FakeCoordinatorScheduler
 import com.example.homealbum.utils.FakeSettingsRepository
 import com.example.homealbum.utils.FakeUploadQueueRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestDispatcher
@@ -22,9 +18,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import okhttp3.ResponseBody
-import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -32,7 +25,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
-import retrofit2.Response
 
 
 class MainDispatcherRule @OptIn(ExperimentalCoroutinesApi::class) constructor(
@@ -56,16 +48,19 @@ class SettingsViewModelTest {
     private lateinit var settingsViewModelTest: SettingsViewModel
     private lateinit var fakeUploadQueueRepository: FakeUploadQueueRepo
     private lateinit var fakeCoordinatorScheduler: FakeCoordinatorScheduler
+    private lateinit var fakeUploadScheduler: FakeUploadScheduler
 
     @Before
     fun setup(){
         fakeSettingsRepository = FakeSettingsRepository()
         fakeUploadQueueRepository = FakeUploadQueueRepo()
         fakeCoordinatorScheduler = FakeCoordinatorScheduler()
+        fakeUploadScheduler = FakeUploadScheduler()
         settingsViewModelTest = SettingsViewModel(
             settingsRepository = fakeSettingsRepository,
             uploadQueueRepository = fakeUploadQueueRepository,
-            coordinatorUploadScheduler = fakeCoordinatorScheduler
+            coordinatorUploadScheduler = fakeCoordinatorScheduler,
+            uploadScheduler = fakeUploadScheduler
         )
     }
     @OptIn(ExperimentalCoroutinesApi::class)

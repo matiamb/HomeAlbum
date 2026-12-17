@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
-import com.example.homealbum.model.FileToUpload
 import com.example.homealbum.model.UploadResult
 import com.example.homealbum.network.ServerApiService
 import kotlinx.coroutines.Dispatchers

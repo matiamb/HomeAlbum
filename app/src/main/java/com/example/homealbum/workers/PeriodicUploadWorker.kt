@@ -6,7 +6,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.homealbum.HomeAlbumApplication
-import java.util.UUID
 
 class PeriodicUploadWorker(context: Context, workerParams: WorkerParameters) : CoroutineWorker(context, workerParams) {
     companion object {
