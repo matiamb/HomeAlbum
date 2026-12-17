@@ -1,24 +1,8 @@
 <resources>
     <string name="app_name">HomeAlbum</string>
-    <string name="image_1">Image 1</string>
-    <string name="image_2">Image 2</string>
-    <string name="image_3">Image 3</string>
-    <string name="image_4">Image 4</string>
-    <string name="image_5">Image 5</string>
-    <string name="image_6">Image 6</string>
-    <string name="image_7">Image 7</string>
-    <string name="image_8">Image 8</string>
-    <string name="image_9">Image 9</string>
-    <string name="image_10">Image 10</string>
-    <string name="image_11">Image 11</string>
-    <string name="image_12">Image 12</string>
-    <string name="image_13">Image 13</string>
-    <string name="image_14">Image 14</string>
     <string name="request_permission_fab">Request Permission</string>
     <string name="local_backup_is_disabled_msg">Local backup is disabled!</string>
     <string name="connection_error_msg">Connection error: Check your server or ip</string>
-    <string name="photo_exists_on_the_server_msg">Photo exists in server</string>
-    <string name="file_not_found_in_server_msg">File not found in server</string>
     <string name="failed_to_load_local_photos_msg">Failed to load local photos</string>
     <string name="enable_local_server_backup">Enable local server backup?</string>
     <string name="settings">Settings</string>
@@ -63,4 +47,18 @@
     <string name="linkedin_string">LinkedIn</string>
     <string name="developed_by_mati_ambrosi">Developed by Mati Ambrosi</string>
     <string name="settings_storage_title">Storage</string>
+    <string name="cancel_btn">Cancel</string>
+    <string name="upload_cancelled_notification">Upload cancelled</string>
+    <string name="sync_in_progress_card_msg">Synchronization in progress, this might take a while…</string>
+    <string name="sync_queued_card_msg">Synchronization queued, waiting for network or battery…</string>
+    <string name="upload_in_progress_card_msg">Upload in progress…</string>
+    <string name="upload_queued_card_msg">Upload queued, waiting for network or battery…</string>
+    <string name="sync_and_upload_in_progress_card_msg">Sync and upload in progress…</string>
+    <string name="sync_and_upload_queued_card_msg">Sync and upload queued, waiting for network or battery…</string>
+    <string name="homealbum_root_folder">HomeAlbum Root Folder</string>
+    <string name="auto_upload_frequency_label">Frequency: %1$s</string>
+    <string name="auto_upload_frequency_twice_a_day">Twice a day</string>
+    <string name="auto_upload_frequency_daily">Every day</string>
+    <string name="auto_upload_frequency_three_days">Every 3 days</string>
+    <string name="auto_upload_frequency_weekly">Every week</string>
 </resources>

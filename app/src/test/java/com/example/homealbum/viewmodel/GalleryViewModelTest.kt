@@ -5,27 +5,28 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.work.OneTimeWorkRequest
 import com.example.homealbum.R
 import com.example.homealbum.data.ImageScreenRepository
+import com.example.homealbum.data.SyncResponse
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadResult
-import com.example.homealbum.model.UploadStatus
+import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.GalleryViewModel
-import com.example.homealbum.utils.FakeCoordinatorScheduler
+import com.example.homealbum.utils.FakeMediaLocationRepository
 import com.example.homealbum.utils.FakePhotoRepository
 import com.example.homealbum.utils.FakeSettingsRepository
 import com.example.homealbum.utils.FakeSyncScheduler
 import com.example.homealbum.utils.FakeUploadQueueRepo
+import com.example.homealbum.utils.FakeWorkCancellationManager
 import com.example.homealbum.workers.DeleteScheduler
 import com.example.homealbum.workers.UploadScheduler
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,19 +38,6 @@ import retrofit2.Response
 class FakeNetworkRepository() : ImageScreenRepository{
     var photoExists = false
     var throwException = false
-    override suspend fun checkIfPhotoExist(uri: Uri): Response<ResponseBody> {
-        when {
-            photoExists && !throwException -> {
-                return Response.success("OK".toResponseBody())
-            }
-            !photoExists && !throwException -> {
-                return Response.error<ResponseBody>(404, "Not found".toResponseBody())
-            }
-            else -> {
-                throw IOException()
-            }
-        }
-    }
 
     override suspend fun uploadPhoto(
         fileUriString: String,
@@ -62,15 +50,11 @@ class FakeNetworkRepository() : ImageScreenRepository{
         TODO("Not yet implemented")
     }
 
-    override suspend fun uploadMultipleFiles(uriList: List<Uri>): Response<ResponseBody> {
-        TODO("Not yet implemented")
-    }
-
-    override suspend fun syncMediaFiles(fileHashList: List<String>): List<String> {
+    override suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse {
         if (throwException){
             throw IOException()
         }
-        return emptyList()
+        return SyncResponse(emptyList())
     }
 
     override suspend fun getFileHash(uri: Uri): String? {
@@ -82,6 +66,10 @@ class FakeUploadScheduler() : UploadScheduler {
     var scheduledUri: Uri? = null
     var scheduledUriSet: Set<Uri> = emptySet()
     var fakeAllowUploadMobilData = false
+    var cancelAllUploadsCalled = false
+    val uploadStatusFlow = MutableStateFlow(WorkState.IDLE)
+    override val uploadStatus: Flow<WorkState> = uploadStatusFlow
+
     override fun scheduleUpload(
         uriList: Set<Uri>,
         workerId: String,
@@ -93,11 +81,15 @@ class FakeUploadScheduler() : UploadScheduler {
     }
 
     override fun cancelAutoUpload() {
-        TODO("Not yet implemented")
+
     }
 
     override fun buildRequest(workerId: String): OneTimeWorkRequest {
         TODO("Not yet implemented")
+    }
+
+    override fun cancelAllUploads() {
+        cancelAllUploadsCalled = true
     }
 
 }
@@ -121,6 +113,8 @@ class GalleryViewModelTest {
     private lateinit var fakeDeleteScheduler: FakeDeleteScheduler
     private lateinit var fakeUploadQueueRepo: FakeUploadQueueRepo
     private lateinit var fakeSyncScheduler: FakeSyncScheduler
+    private lateinit var fakeWorkCancellationManager: FakeWorkCancellationManager
+    private lateinit var fakeMediaLocationRepository: FakeMediaLocationRepository
     @Before
     fun setup(){
         fakePhotoRepository = FakePhotoRepository()
@@ -130,13 +124,18 @@ class GalleryViewModelTest {
         fakeDeleteScheduler = FakeDeleteScheduler()
         fakeUploadQueueRepo = FakeUploadQueueRepo()
         fakeSyncScheduler = FakeSyncScheduler()
+        fakeWorkCancellationManager = FakeWorkCancellationManager()
+        fakeMediaLocationRepository = FakeMediaLocationRepository()
         galleryViewModelTest = GalleryViewModel(
             photosRepo = fakePhotoRepository,
             settingsRepository = fakeSettingsRepository,
             uploadScheduler = fakeUploadScheduler,
             deleteScheduler = fakeDeleteScheduler,
             uploadQueueRepository = fakeUploadQueueRepo,
-            syncScheduler = fakeSyncScheduler
+            syncScheduler = fakeSyncScheduler,
+            workCancellationManager = fakeWorkCancellationManager,
+            mediaLocationRepository = fakeMediaLocationRepository,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
         )
     }
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -396,6 +395,22 @@ class GalleryViewModelTest {
             }
             assertFalse(fakeUploadScheduler.scheduledUriSet.contains(fakePhotoRepository.media1.uri))
             assertFalse(fakeUploadScheduler.scheduledUriSet.contains(fakePhotoRepository.media2.uri))
+        }
+    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun backupDisabled_whileServerConnected_galleryServerConnectionStatusBecomesFailed(){
+        runTest {
+            fakeSettingsRepository.setServerIp("testIp")
+            fakeSettingsRepository.connectionSuccessful = true
+            fakeSettingsRepository.shouldThrowException = false
+            galleryViewModelTest.checkServerConnection()
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.CONNECTED, galleryViewModelTest.galleryUiState.value.serverConnectionStatus)
+
+            fakeSettingsRepository.saveBackupEnabled(false)
+            advanceUntilIdle()
+            assertEquals(ServerConnectionStatus.FAILED, galleryViewModelTest.galleryUiState.value.serverConnectionStatus)
         }
     }
 }

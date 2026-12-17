@@ -10,16 +10,19 @@ import com.example.homealbum.HomeAlbumApplication
 import com.example.homealbum.R
 import com.example.homealbum.data.SettingsRepository
 import com.example.homealbum.data.UploadQueueRepository
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
 import com.example.homealbum.workers.AutoUploadCoordinatorScheduler
+import com.example.homealbum.workers.UploadScheduler
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -29,7 +32,8 @@ import okio.IOException
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val uploadQueueRepository: UploadQueueRepository,
-    private val coordinatorUploadScheduler: AutoUploadCoordinatorScheduler
+    private val coordinatorUploadScheduler: AutoUploadCoordinatorScheduler,
+    private val uploadScheduler: UploadScheduler
 ) : ViewModel() {
     val userSettings: StateFlow<UserSettings> = settingsRepository.userSettingsFlow.stateIn(
         scope = viewModelScope,
@@ -70,6 +74,7 @@ class SettingsViewModel(
     fun checkServerConnection(){
         viewModelScope.launch {
             val userSettings = getCurrentUserSettings()
+            if (!userSettings.isBackupEnabled) return@launch
             try {
                 settingsRepository.checkServerConnection(userSettings.serverIp)
             } catch (e: IOException){
@@ -82,6 +87,12 @@ class SettingsViewModel(
             settingsRepository.saveBackupEnabled(isBackupEnabled)
             if(!isBackupEnabled){
                 saveAutomaticBackup(false)
+            } else {
+                val userSettings = getCurrentUserSettings()
+                if (userSettings.serverIp.isNotBlank()){
+                    checkServerConnection()
+                    checkServerDiskSpace()
+                }
             }
         }
     }
@@ -117,7 +128,17 @@ class SettingsViewModel(
                 scheduleAutoUpload()
             } else {
                 coordinatorUploadScheduler.cancelCoordinator()
-                uploadQueueRepository.restoreStatusAutoUploadCancelled(UploadStatus.NOT_UPLOADED)
+                uploadScheduler.cancelAutoUpload()
+                uploadQueueRepository.resetInProgressUploads(UploadStatus.NOT_UPLOADED)
+            }
+        }
+    }
+    fun saveAutoUploadFrequency(frequency: AutoUploadFrequency){
+        viewModelScope.launch {
+            settingsRepository.saveAutoUploadFrequency(frequency)
+            val currentSettings = getCurrentUserSettings()
+            if (currentSettings.isBackupEnabled && currentSettings.isAutomaticBackupEnabled){
+                coordinatorUploadScheduler.scheduleSyncUpload(generateWorkerId(), frequency = frequency)
             }
         }
     }
@@ -126,19 +147,24 @@ class SettingsViewModel(
         if (userSettings.isBackupEnabled && userSettings.isAutomaticBackupEnabled){
             val workerId = generateWorkerId()
             uploadQueueRepository.prepareFilesForAutoUpload(UploadStatus.PENDING, workerId)
-            coordinatorUploadScheduler.scheduleSyncUpload(workerId)
+            coordinatorUploadScheduler.scheduleSyncUpload(workerId, userSettings.autoUploadFrequency)
         }
     }
     init {
         viewModelScope.launch {
-            settingsRepository.serverConnectionFlow.collect {status ->
+            combine(
+                settingsRepository.userSettingsFlow,
+                settingsRepository.serverConnectionFlow
+            ) { settings, status ->
+                if (settings.isBackupEnabled) status else ServerConnectionStatus.FAILED
+            }.collect { status ->
                 _settingsUiState.update {
                     it.copy(serverConnectionStatus = status)
                 }
             }
         }
         viewModelScope.launch {
-            userSettings.first { it.serverIp.isNotBlank() }
+            userSettings.first { it.serverIp.isNotBlank() && it.isBackupEnabled }
             checkServerConnection()
             checkServerDiskSpace()
         }
@@ -153,7 +179,8 @@ class SettingsViewModel(
                 SettingsViewModel(
                     settingsRepository = settingRepository,
                     uploadQueueRepository = uploadQueueRepository,
-                    coordinatorUploadScheduler = application.container.syncUploadCoordinator
+                    coordinatorUploadScheduler = application.container.syncUploadCoordinator,
+                    uploadScheduler = application.container.uploadScheduler
                 )
             }
         }

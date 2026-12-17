@@ -5,14 +5,14 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.example.homealbum.model.UploadStatus
+import com.example.homealbum.model.WorkState
+import com.example.homealbum.model.toWorkState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 interface SyncScheduler {
-    val syncStatus: Flow<Boolean>
+    val syncStatus: Flow<WorkState>
     fun scheduleSync()
     fun cancelSync()
     fun buildRequest(): OneTimeWorkRequest
@@ -21,14 +21,9 @@ const val SYNC_TAG = "serverSync"
 class WorkManagerSyncScheduler(
     private val workManager: WorkManager
 ) : SyncScheduler {
-    override val syncStatus: Flow<Boolean> =
+    override val syncStatus: Flow<WorkState> =
         workManager.getWorkInfosByTagFlow(SYNC_TAG).map { workInfos ->
-            when{
-                workInfos.any {
-                    it.state == WorkInfo.State.RUNNING
-                } -> true
-                else -> false
-            }
+            workInfos.toWorkState()
     }
 
     override fun scheduleSync() {

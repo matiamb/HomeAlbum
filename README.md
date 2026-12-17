@@ -5,19 +5,19 @@ HomeAlbum is a self-hosted Android application for browsing and backing up photo
 Beta: HomeAlbum is currently in early development and may contain bugs or incomplete functionality.
 
 ## ✨ Features
-- Browse photos and videos captured with your device camera
-- View photos with pinch-to-zoom and double-tap zoom
-- Share and delete local photos and videos
-- Configure your HomeAlbum Server connection
-- Check whether a media file already exists on the server
-- Upload photos and videos to your private server
-- Background uploads using Android WorkManager
-- Network and battery constraints for background uploads
-- Periodic automatic uploads.
+- Browse local camera photos and videos grouped by date, with pull-to-refresh and a draggable fast scrollbar with month/year preview
+- Full-screen viewer with pinch-to-zoom, double-tap zoom, video playback, capture-location label, and server storage folder badge
+- Single and multi-select actions to share, delete, or batch-upload media
+- Trash screen with remaining-days expiration badges and restore support
+- Configure your HomeAlbum Server connection and monitor server connection status and available storage
+- Sync media status with HomeAlbum Server
+- Background uploads using Android WorkManager with network and battery constraints
+- Cancel active or queued sync and upload jobs from the app or notification
+- Periodic automatic uploads with configurable frequency (twice a day, daily, every 3 days, or weekly)
 
 <img width="250" height="505" alt="Screenshot_20261030_101422_HomeAlbum" src="https://github.com/user-attachments/assets/21553800-2629-4e92-b315-2d5f22a5cd81" />
 <img width="250" height="505" alt="Screenshot_20261030_101447_HomeAlbum" src="https://github.com/user-attachments/assets/53db3fad-8b21-4cee-8374-4f92b0154bd9" />
-<img width="250" height="505" alt="image" src="https://github.com/user-attachments/assets/3dae9ce1-0ce4-408b-a21c-18d265b98bdc" />
+<img width="250" height="505" alt="Screenshot_20261217_152847_HomeAlbum" src="https://github.com/user-attachments/assets/2152bde5-0e56-4f85-8701-fcf2ddeed998" />
 
 ## 📱 Requirements
 
@@ -52,12 +52,15 @@ GitHub Release
 
 From the Settings screen you can configure:
 
-- HomeAlbum Server address
-- Destination folder on the server
+- Enable or disable local server backup
+- HomeAlbum Server address and destination folder
+- Allow uploads over mobile data
+- Periodic automatic uploads and upload frequency (twice a day, every day, every 3 days, or weekly)
+- Check server connection status and available server storage
 
 Example server address:
 
-`100.0.0.1:8080`
+`192.168.1.100:8080`
 
 or when using Tailscale:
 
@@ -70,8 +73,9 @@ or when using Tailscale:
 HomeAlbum is currently a beta project.
 Known limitations include:
 
-- Automatic uploads may have inconsistent timing, since they are managed by the system.
-- Upload notifications may not display status correctly.
+- Automatic upload timing is managed by Android WorkManager and may vary based on battery and network conditions.
+- If an upload batch is paused and retried by the system, the progress count in the notification restarts for the remaining files.
+- The gallery currently displays local device media only; photos stored solely on the server are not yet browsable in-app.
 
 These limitations are expected to change during development.
 
@@ -110,6 +114,6 @@ Please remove personal or sensitive information before attaching logs or screens
 
 HomeAlbum is currently under active development.
 
-Current release: v0.4.1-beta.1
+Current release: v0.5.0-beta.1
 
 The API and application behavior may change while the project remains in beta.

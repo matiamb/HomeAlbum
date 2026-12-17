@@ -2,7 +2,7 @@ package com.example.homealbum.utils
 
 import android.net.Uri
 import com.example.homealbum.data.UploadQueueRepository
-import com.example.homealbum.model.FileUploadInfo
+import com.example.homealbum.model.StoredMediaInfo
 import com.example.homealbum.model.MediaItem
 import com.example.homealbum.model.MediaItemUriHash
 import com.example.homealbum.model.UploadStatus
@@ -11,10 +11,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 class FakeUploadQueueRepo : UploadQueueRepository {
-    override val uploadInfo: Flow<List<FileUploadInfo>> = flowOf(listOf(
-        FileUploadInfo(mockk<Uri>(), UploadStatus.PENDING),
-        FileUploadInfo(mockk<Uri>(), UploadStatus.PENDING),
-        FileUploadInfo(mockk<Uri>(), UploadStatus.PENDING)
+    var resetInProgressCalledWith: UploadStatus? = null
+    override val storedMediaInfo: Flow<List<StoredMediaInfo>> = flowOf(listOf(
+        StoredMediaInfo(mockk<Uri>(), UploadStatus.PENDING),
+        StoredMediaInfo(mockk<Uri>(), UploadStatus.PENDING),
+        StoredMediaInfo(mockk<Uri>(), UploadStatus.PENDING)
     ))
 
     override suspend fun addMediaItemsToDb(mediaItemList: List<MediaItem>) {
@@ -29,7 +30,8 @@ class FakeUploadQueueRepo : UploadQueueRepository {
         uri: Uri,
         status: UploadStatus,
         fileHash: String?,
-        workerId: String
+        workerId: String,
+        serverFolder: String?
     ) {
         TODO("Not yet implemented")
     }
@@ -81,9 +83,10 @@ class FakeUploadQueueRepo : UploadQueueRepository {
         TODO("Not yet implemented")
     }
 
-    override suspend fun updateMediaItemStatusByHash(
+    override suspend fun updateMediaItemStatusAndFolderByHash(
         fileHashList: List<String>,
-        status: UploadStatus
+        status: UploadStatus,
+        serverFolder: String?
     ) {
         TODO("Not yet implemented")
     }
@@ -102,7 +105,11 @@ class FakeUploadQueueRepo : UploadQueueRepository {
 
     }
 
-    override suspend fun restoreStatusAutoUploadCancelled(status: UploadStatus) {
+    override suspend fun resetInProgressUploads(status: UploadStatus) {
+        resetInProgressCalledWith = status
+    }
 
+    override suspend fun updateLocationLabel(uri: Uri, locationLabel: String) {
+        TODO("Not yet implemented")
     }
 }

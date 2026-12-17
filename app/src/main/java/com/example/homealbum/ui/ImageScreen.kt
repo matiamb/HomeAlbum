@@ -8,22 +8,34 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -34,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +58,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -54,6 +68,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -68,6 +83,7 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.homealbum.R
+import com.example.homealbum.data.hasMediaLocationPermission
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.ui.components.BaseTooltip
 
@@ -83,12 +99,17 @@ fun ImageScreen(
 ){
     val uiState = galleryViewModel.galleryUiState.collectAsState()
     val openAlertDialog = remember{mutableStateOf(false)}
-    val safeInitialPage = minOf(initialPageIndex, uiState.value.photoList.size - 1)
+    val safeInitialPage = minOf(initialPageIndex, uiState.value.photoList.size - 1).coerceAtLeast(0)
     val pagerState = rememberPagerState(
         initialPage = safeInitialPage,
         pageCount = {uiState.value.photoList.size}
     )
     val context = LocalContext.current
+    var isZoomed by remember { mutableStateOf(false) }
+    var hasLocationPermission by remember {
+        mutableStateOf(hasMediaLocationPermission(context))
+    }
+    val currentMediaItem = uiState.value.photoList.getOrNull(pagerState.settledPage)
     val deleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) {result ->
@@ -112,6 +133,11 @@ fun ImageScreen(
     LaunchedEffect(Unit) {
         galleryViewModel.toastMessage.collect { message ->
             Toast.makeText(context, message.message, Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(currentMediaItem?.uri, hasLocationPermission) {
+        if (hasLocationPermission && currentMediaItem != null) {
+            galleryViewModel.resolveLocationIfNeeded(currentMediaItem)
         }
     }
     Scaffold(
@@ -143,24 +169,41 @@ fun ImageScreen(
         ) },
         modifier = modifier
     ) { paddingValues ->
-        ImageRoll(
-            uiState.value,
-            pagerState,
-            sharedTransitionScope = sharedTransitionScope,
-            animatedVisibilityScope = animatedVisibilityScope,
-            modifier = Modifier.padding(paddingValues)
-        )
-        if (openAlertDialog.value){
-            val currentUri = uiState.value.photoList[pagerState.currentPage]
-            ConfirmDeleteDialog(
-                onDismissClicked = {
-                    openAlertDialog.value = false
-                },
-                onConfirmClicked = {
-                    //TODO This action crashes the app when trying to delete
-                    //galleryViewModel.requestTrashPhoto(currentUri){}
-                }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            ImageRoll(
+                uiState.value,
+                pagerState,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+                onZoomChanged = { zoomed -> isZoomed = zoomed },
+                modifier = Modifier.fillMaxSize()
             )
+            ImageTopMetadataOverlay(
+                locationLabel = currentMediaItem?.locationLabel?.takeIf { hasLocationPermission },
+                serverFolder = currentMediaItem
+                    ?.takeIf { it.uploadStatus == UploadStatus.UPLOADED }
+                    ?.serverFolder,
+                visible = !isZoomed,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+            )
+            if (openAlertDialog.value) {
+                val currentUri = uiState.value.photoList[pagerState.currentPage]
+                ConfirmDeleteDialog(
+                    onDismissClicked = {
+                        openAlertDialog.value = false
+                    },
+                    onConfirmClicked = {
+                        //TODO This action crashes the app when trying to delete
+                        //galleryViewModel.requestTrashPhoto(currentUri){}
+                    }
+                )
+            }
         }
     }
 }
@@ -172,6 +215,7 @@ fun ImageRoll(
     pagerState: PagerState,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
+    onZoomChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ){
     var scale by remember { mutableFloatStateOf(1f)}
@@ -202,7 +246,14 @@ fun ImageRoll(
             val animatedOffset by animateOffsetAsState(targetValue = offset, label = "offset")
             val context = LocalContext.current
             val imageKey = "media-$page-${mediaItem.uri}"
-            val fullImageKey = "media-${mediaItem}"
+            val fullImageKey = "media-${mediaItem.uri}"
+            val imageRequest = remember(mediaItem.uri, imageKey, fullImageKey) {
+                ImageRequest.Builder(context)
+                    .data(mediaItem.uri)
+                    .placeholderMemoryCacheKey(imageKey)
+                    .memoryCacheKey(fullImageKey)
+                    .build()
+            }
             val asyncImageModifier = if (isCurrentPage){
                 Modifier
                     .fillMaxSize()
@@ -239,6 +290,7 @@ fun ImageRoll(
             }
             LaunchedEffect(scale) {
                 isZoomed = scale > 1f
+                onZoomChanged(isZoomed)
             }
             if (mediaItem.isVideo){
                 VideoPlayer(
@@ -253,11 +305,7 @@ fun ImageRoll(
                 )
             } else {
                 AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(mediaItem.uri)
-                        .placeholderMemoryCacheKey(imageKey)
-                        .memoryCacheKey(fullImageKey)
-                        .build(),
+                    model = imageRequest,
                     contentDescription = "",
                     modifier = asyncImageModifier
                     ,contentScale = ContentScale.Fit
@@ -475,7 +523,78 @@ fun VideoPlayer(
         modifier = modifier.fillMaxSize()
     )
 }
+/**
+ * Floating translucent pill shown at the top of ImageScreen.
+ */
+@Composable
+fun ImageTopMetadataOverlay(
+    locationLabel: String?,
+    visible: Boolean,
+    serverFolder: String?,
+    modifier: Modifier = Modifier
+) {
+    // Both null (unchecked/offline) and "" (checked, no GPS) stay hidden via isNullOrBlank().
+    val showLocation = !locationLabel.isNullOrBlank()
+    val showServerFolder = serverFolder != null
+    AnimatedVisibility(
+        visible = visible && (showLocation || showServerFolder),
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color.Black.copy(alpha = 0.6f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
 
+                if (showLocation) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = "",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = locationLabel.orEmpty(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (showServerFolder) {
+                    val folderText = serverFolder
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: stringResource(R.string.homealbum_root_folder)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(R.drawable.server_folder_24px),
+                            contentDescription = "",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = folderText,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 private fun sharePhoto(context: Context, uri: Uri){
     val shareIntent = Intent().apply {
@@ -487,7 +606,16 @@ private fun sharePhoto(context: Context, uri: Uri){
     val appChooser = Intent.createChooser(shareIntent, "Share on...")
     context.startActivity(appChooser)
 }
-
+@Preview(showBackground = true, backgroundColor = 0xFF000000)
+@Composable
+private fun ImageTopMetadataOverlayPreview() {
+    ImageTopMetadataOverlay(
+        locationLabel = "Buenos Aires, Argentina",
+        serverFolder = "test/folder",
+        visible = true,
+        modifier = Modifier.padding(16.dp)
+    )
+}
 @Preview
 @Composable
 private fun BottomToolbarPreview(){

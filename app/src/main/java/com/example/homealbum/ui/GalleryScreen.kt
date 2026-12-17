@@ -14,7 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -29,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
@@ -47,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -75,11 +77,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.homealbum.model.GALLERY_GRID_COLUMNS
 import com.example.homealbum.model.GalleryItem
 import com.example.homealbum.model.MediaItem
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
+import com.example.homealbum.model.WorkState
 import com.example.homealbum.ui.components.BaseTooltip
+import com.example.homealbum.ui.components.GalleryFastScrollbar
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,7 +184,7 @@ fun GalleryScreen(
     ) { innerPadding ->
         val context = LocalContext.current
 
-        val permissionToRequest = if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU){
+        val requiredPermissions = if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU){
             arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
@@ -190,10 +195,14 @@ fun GalleryScreen(
                 Manifest.permission.READ_EXTERNAL_STORAGE
             )
         }
+        val permissionToRequest =
+            requiredPermissions + Manifest.permission.ACCESS_MEDIA_LOCATION
 
-        var hasPermission by remember {
+        var hasRequestedOptionalLocation by remember { mutableStateOf(false) }
+
+        var hasRequiredPermission by remember {
             mutableStateOf(
-                permissionToRequest.all { permission ->
+                requiredPermissions.all { permission ->
                     ContextCompat.checkSelfPermission(
                         context,
                         permission
@@ -203,13 +212,29 @@ fun GalleryScreen(
         }
         val permissionLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
-        ){ permissionMap ->
-            hasPermission = permissionMap.values.all { isGranted -> isGranted }
-            galleryViewModel.loadPhotos()
+        ){
+            hasRequiredPermission = requiredPermissions.all { permission ->
+            ContextCompat.checkSelfPermission(
+                context,
+                permission
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+            if (hasRequiredPermission) {
+                galleryViewModel.loadPhotos()
+            }
         }
 
-        LaunchedEffect(hasPermission) {
-            if (!hasPermission){
+        LaunchedEffect(hasRequiredPermission) {
+            if (!hasRequiredPermission){
+                permissionLauncher.launch(permissionToRequest)
+            } else if (
+                !hasRequestedOptionalLocation &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_MEDIA_LOCATION
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                hasRequestedOptionalLocation = true
                 permissionLauncher.launch(permissionToRequest)
             }
         }
@@ -218,12 +243,18 @@ fun GalleryScreen(
                 Toast.makeText(context, message.message, Toast.LENGTH_LONG).show()
             }
         }
-        if(hasPermission) {
+        if(hasRequiredPermission) {
             Column(
-                modifier = Modifier.padding(innerPadding).fillMaxSize()
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize()
             ) {
-                if (galleryUiState.value.syncInProgress) {
-                    SyncInProgressCard()
+                if (galleryUiState.value.hasActiveWork) {
+                    WorkInProgressCard(
+                        syncState = galleryUiState.value.syncState,
+                        uploadState = galleryUiState.value.uploadState,
+                        onCancelClicked = { galleryViewModel.cancelActiveWork() }
+                    )
                 }
                 GalleryGrid(
                     galleryUiState = galleryUiState.value,
@@ -269,26 +300,54 @@ private fun GalleryGrid(
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier
 ){
-    PullToRefreshBox(
-        isRefreshing = galleryUiState.isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    val gridState = rememberLazyGridState()
+    val scrollbarBottomPadding by animateDpAsState(
+        targetValue = when {
+            galleryUiState.multipleSelectionSet.isNotEmpty() -> 220.dp
+            Build.VERSION.SDK_INT > Build.VERSION_CODES.Q -> 132.dp
+            else -> 88.dp
+        },
+        label = "scrollbarBottomPadding"
+    )
+    Box(modifier = modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = galleryUiState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize()
         ) {
-            galleryUiState.galleryItems.forEach { item ->
-                when(item){
-                    is GalleryItem.DateHeader -> {
-                        item(key = "header-${item.date}",
-                            span = { GridItemSpan(maxLineSpan)
-                            }
-                        ){
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(GALLERY_GRID_COLUMNS),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(
+                    items = galleryUiState.galleryItems,
+                    key = { item ->
+                        when(item){
+                            is GalleryItem.DateHeader -> "header-${item.date}"
+                            is GalleryItem.Photo -> item.mediaItem.uri
+                        }
+                    },
+                    span = { item ->
+                        when (item) {
+                            is GalleryItem.DateHeader -> GridItemSpan(maxLineSpan)
+                            is GalleryItem.Photo -> GridItemSpan(1)
+                        }
+                    },
+                    contentType = { item ->
+                        when (item) {
+                            is GalleryItem.DateHeader -> "date_header"
+                            is GalleryItem.Photo -> "photo"
+                        }
+                    }
+                )
+                { item ->
+                    when (item) {
+                        is GalleryItem.DateHeader -> {
                             Text(
                                 text = item.date.format(
                                     DateTimeFormatter.ofPattern("dd MMMM yyyy")
@@ -296,12 +355,11 @@ private fun GalleryGrid(
                                 style = MaterialTheme.typography.headlineSmall
                             )
                         }
-                    }
-                    is GalleryItem.Photo -> {
-                        item(key = item.mediaItem.uri){
+
+                        is GalleryItem.Photo -> {
                             ImageThumbnail(
                                 mediaItem = item.mediaItem,
-                                galleryUiState = galleryUiState,
+                                isSelected = item.mediaItem.uri in galleryUiState.multipleSelectionSet,
                                 index = item.originalIndex,
                                 onImageClicked = onImageClicked,
                                 onImageLongClick = onImageLongClick,
@@ -313,6 +371,12 @@ private fun GalleryGrid(
                 }
             }
         }
+        GalleryFastScrollbar(
+            gridState = gridState,
+            rowAnchors = galleryUiState.rowAnchors,
+            bottomPadding = scrollbarBottomPadding,
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
     }
 }
 
@@ -427,7 +491,7 @@ fun RequestPermissionFab(
 @Composable
 fun ImageThumbnail(
     mediaItem: MediaItem,
-    galleryUiState: GalleryUiState,
+    isSelected: Boolean,
     index: Int,
     onImageClicked: (Int, Uri) -> Unit,
     onImageLongClick: (Uri) -> Unit,
@@ -442,10 +506,16 @@ fun ImageThumbnail(
     }
     val context = LocalContext.current
     val imageKey = "media-$index-${mediaItem.uri}"
+    val imageRequest = remember(thumbnail,imageKey ){
+        ImageRequest.Builder(context)
+            .data(thumbnail)
+            .size(300, 300)
+            .memoryCacheKey(imageKey)
+            .build()
+    }
     val haptic = LocalHapticFeedback.current
     val selectedPadding by animateDpAsState(
-        targetValue = if (galleryUiState.multipleSelectionSet.isNotEmpty()
-            && galleryUiState.multipleSelectionSet.contains(mediaItem.uri)){
+        targetValue = if (isSelected){
             8.dp
         } else {
             0.dp
@@ -453,15 +523,11 @@ fun ImageThumbnail(
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.animateContentSize()
+        modifier = modifier
     ) {
         with(sharedTransitionScope) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(thumbnail)
-                    .size(300, 300)
-                    .memoryCacheKey(imageKey)
-                    .build(),
+                model = imageRequest,
                 contentDescription = "",
                 modifier = Modifier
                     .height(150.dp)
@@ -523,15 +589,13 @@ fun ImageThumbnail(
                     contentDescription = ""
                 )
             }
-            if (galleryUiState.multipleSelectionSet.isNotEmpty()) {
-                if (galleryUiState.multipleSelectionSet.contains(mediaItem.uri)) {
-                    Icon(
-                        painterResource(R.drawable.baseline_check_circle_24),
-                        contentDescription = "",
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+            if (isSelected) {
+                Icon(
+                    painterResource(R.drawable.baseline_check_circle_24),
+                    contentDescription = "",
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -591,14 +655,37 @@ fun FabButtonsColumn(
     }
 }
 @Composable
-fun SyncInProgressCard(
+fun WorkInProgressCard(
+    syncState: WorkState,
+    uploadState: WorkState,
+    onCancelClicked: () -> Unit,
     modifier: Modifier = Modifier
-){
+) {
+    val isSyncActive = syncState != WorkState.IDLE
+    val isUploadActive = uploadState != WorkState.IDLE
+    val isAnyRunning = syncState == WorkState.RUNNING || uploadState == WorkState.RUNNING
+    val messageRes = when {
+        isSyncActive && isUploadActive -> {
+            if (isAnyRunning) R.string.sync_and_upload_in_progress_card_msg
+            else R.string.sync_and_upload_queued_card_msg
+        }
+        isSyncActive -> {
+            if (syncState == WorkState.RUNNING) R.string.sync_in_progress_card_msg
+            else R.string.sync_queued_card_msg
+        }
+        else -> {
+            if (uploadState == WorkState.RUNNING) R.string.upload_in_progress_card_msg
+            else R.string.upload_queued_card_msg
+        }
+    }
+
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(8.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -607,11 +694,22 @@ fun SyncInProgressCard(
                 .fillMaxWidth()
                 .padding(8.dp)
         ) {
-            CircularProgressIndicator()
+            if (isAnyRunning) {
+                CircularProgressIndicator()
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.outline_schedule_24),
+                    contentDescription = null
+                )
+            }
             Text(
-                text = "Synchronization in progress, this might take a while...",
-                style = MaterialTheme.typography.bodyLarge
+                text = stringResource(messageRes),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f)
             )
+            TextButton(onClick = onCancelClicked) {
+                Text(text = stringResource(R.string.cancel_btn))
+            }
         }
     }
 }
@@ -650,5 +748,35 @@ private fun GalleryTopBarPreview(){
         scrollBehavior = scrollBehavior,
         uiState = GalleryUiState(serverConnectionStatus = ServerConnectionStatus.CONNECTED),
         onServerCheckClick = {}
+    )
+}
+
+@Preview
+@Composable
+private fun WorkInProgressCardSyncPreview() {
+    WorkInProgressCard(
+        syncState = WorkState.RUNNING,
+        uploadState = WorkState.IDLE,
+        onCancelClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun WorkInProgressCardUploadPreview() {
+    WorkInProgressCard(
+        syncState = WorkState.IDLE,
+        uploadState = WorkState.RUNNING,
+        onCancelClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun WorkInProgressCardQueuedPreview() {
+    WorkInProgressCard(
+        syncState = WorkState.IDLE,
+        uploadState = WorkState.QUEUED,
+        onCancelClicked = {}
     )
 }

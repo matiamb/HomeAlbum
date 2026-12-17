@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -24,11 +28,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -37,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,19 +57,19 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.homealbum.R
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.DiskSpace
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UserSettings
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -134,6 +142,9 @@ fun SettingsScreen(
                         onAutoUploadSwitched = { value ->
                             settingsViewModel.saveAutomaticBackup(value)
                         },
+                        onFrequencySelected = { freq ->
+                            settingsViewModel.saveAutoUploadFrequency(freq)
+                        },
                         modifier = Modifier.weight(3f)
                     )
                     DevInfoCard(
@@ -147,13 +158,14 @@ fun SettingsScreen(
 
 }
 @Composable
-fun SettingItemCard(
+private fun SettingItemCard(
     settingsState: UserSettings,
     settingsUiState: SettingsUiState,
     onBackupSwitched: (Boolean) -> Unit,
     onMobileDataSwitched: (Boolean) -> Unit,
     onSaveClicked: (String, String) -> Unit,
     onAutoUploadSwitched: (Boolean) -> Unit,
+    onFrequencySelected: (AutoUploadFrequency) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var textIp by remember(settingsState.serverIp) { mutableStateOf(settingsState.serverIp) }
@@ -180,38 +192,59 @@ fun SettingItemCard(
                 text = stringResource(R.string.settings),
                 style = MaterialTheme.typography.displayLarge
             )
-            OptionSwitch(
-                optionText = R.string.enable_local_server_backup,
-                checked = settingsState.isBackupEnabled,
-                onCheckedChange = {value ->
-                    haptic.performHapticFeedback(
-                        hapticFeedbackType = HapticFeedbackType.ToggleOn
-                    )
-                    onBackupSwitched(value)
-                }
-            )
-            if (settingsState.isBackupEnabled){
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 OptionSwitch(
-                    optionText = R.string.switch_enable_automatic_uploads,
-                    checked = settingsState.isAutomaticBackupEnabled,
-                    onCheckedChange = { value ->
+                    optionText = R.string.enable_local_server_backup,
+                    checked = settingsState.isBackupEnabled,
+                    onCheckedChange = {value ->
                         haptic.performHapticFeedback(
                             hapticFeedbackType = HapticFeedbackType.ToggleOn
                         )
-                        onAutoUploadSwitched(value)
+                        onBackupSwitched(value)
+                    }
+                )
+                AnimatedVisibility(
+                    visible = settingsState.isBackupEnabled
+                ) {
+                    OptionSwitch(
+                        optionText = R.string.switch_enable_automatic_uploads,
+                        checked = settingsState.isAutomaticBackupEnabled,
+                        onCheckedChange = { value ->
+                            haptic.performHapticFeedback(
+                                hapticFeedbackType = HapticFeedbackType.ToggleOn
+                            )
+                            onAutoUploadSwitched(value)
+                        }
+                    )
+                }
+                AnimatedVisibility(
+                    visible = settingsState.isAutomaticBackupEnabled
+                ) {
+                    AutoUploadFrequencySelector(
+                        enabled = settingsState.isBackupEnabled && settingsState.isAutomaticBackupEnabled,
+                        initialFrequency = settingsState.autoUploadFrequency,
+                        onValueChanged = {
+                            haptic.performHapticFeedback(
+                                hapticFeedbackType = HapticFeedbackType.KeyboardTap
+                            )
+                        },
+                        onFrequencySelected = onFrequencySelected
+                    )
+                }
+                OptionSwitch(
+                    optionText = R.string.allow_upload_using_mobile_data,
+                    checked = settingsState.allowUploadMobileData,
+                    onCheckedChange = {value ->
+                        haptic.performHapticFeedback(
+                            hapticFeedbackType = HapticFeedbackType.ToggleOn
+                        )
+                        onMobileDataSwitched(value)
                     }
                 )
             }
-            OptionSwitch(
-                optionText = R.string.allow_upload_using_mobile_data,
-                checked = settingsState.allowUploadMobileData,
-                onCheckedChange = {value ->
-                    haptic.performHapticFeedback(
-                        hapticFeedbackType = HapticFeedbackType.ToggleOn
-                    )
-                    onMobileDataSwitched(value)
-                }
-            )
+
             TextField(
                 value = textIp,
                 onValueChange = { newText -> textIp = newText},
@@ -252,6 +285,9 @@ fun SettingItemCard(
                 },
                 enabled = settingsState.isBackupEnabled,
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Next
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
             TextField(
@@ -316,7 +352,7 @@ fun SettingItemCard(
     }
 }
 @Composable
-fun OptionSwitch(
+private fun OptionSwitch(
     optionText: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -346,7 +382,7 @@ fun OptionSwitch(
     }
 }
 @Composable
-fun ServerStorageItem(
+private fun ServerStorageItem(
     settingsUiState: SettingsUiState,
     modifier: Modifier = Modifier
     ){
@@ -381,7 +417,7 @@ fun ServerStorageItem(
     }
 }
 @Composable
-fun DevInfoCard(
+private fun DevInfoCard(
     modifier: Modifier = Modifier
 ){
     ElevatedCard(
@@ -473,6 +509,64 @@ fun DevInfoCard(
 
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AutoUploadFrequencySelector(
+    enabled: Boolean,
+    initialFrequency: AutoUploadFrequency,
+    onValueChanged: () -> Unit,
+    onFrequencySelected: (AutoUploadFrequency) -> Unit,
+    modifier: Modifier = Modifier
+){
+    var sliderValue by remember(initialFrequency) {
+        mutableFloatStateOf(initialFrequency.ordinal.toFloat())
+    }
+    val steps = AutoUploadFrequency.entries.size - 2
+    val frequencyLabel = stringResource(
+        frequencyLabelRes(AutoUploadFrequency.entries[sliderValue.roundToInt()])
+    )
+    val mutableInteractionSource = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.SpaceEvenly
+    ) {
+        Text(
+            text = stringResource(R.string.auto_upload_frequency_label, frequencyLabel)
+        )
+        Slider(
+            value = sliderValue,
+            onValueChange = { index ->
+                sliderValue = index
+                onValueChanged()
+            },
+            valueRange = 0f..AutoUploadFrequency.entries.lastIndex.toFloat(),
+            onValueChangeFinished = {
+                val selectedFrequency = AutoUploadFrequency.entries[sliderValue.roundToInt()]
+                if (selectedFrequency != initialFrequency){
+                    onFrequencySelected(selectedFrequency)
+                }
+            },
+            steps = steps,
+            enabled = enabled,
+            track = {sliderState ->
+                SliderDefaults.Track(
+                sliderState,
+                modifier = Modifier.height(8.dp),
+                    enabled = enabled
+                )
+            },
+            thumb = {sliderState ->
+                SliderDefaults.Thumb(
+                    interactionSource = mutableInteractionSource,
+                    modifier = Modifier.height(28.dp),
+                    enabled = enabled
+                )
+            },
+            interactionSource = mutableInteractionSource
+        )
+    }
+}
 fun Context.getAppVersionName(): String? {
     return try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -488,10 +582,19 @@ fun Context.getAppVersionName(): String? {
         "Unknown"
     }
 }
+@StringRes
+private fun frequencyLabelRes(frequency: AutoUploadFrequency): Int {
+    return when (frequency) {
+        AutoUploadFrequency.TWICE_A_DAY -> R.string.auto_upload_frequency_twice_a_day
+        AutoUploadFrequency.DAILY -> R.string.auto_upload_frequency_daily
+        AutoUploadFrequency.THREE_DAYS -> R.string.auto_upload_frequency_three_days
+        AutoUploadFrequency.WEEKLY -> R.string.auto_upload_frequency_weekly
+    }
+}
 @Preview(showSystemUi = true)
 @Composable
 private fun SettingsScreenPreview(){
-    val settingsState = UserSettings("","", false, false, false)
+    val settingsState = UserSettings("","", true, false, false)
     val settingsUiState = SettingsUiState(
         serverConnectionStatus = ServerConnectionStatus.CONNECTED,
         serverDiskSpace = DiskSpace(1.0, availableSpaceBytes = 0.1, usedSpaceBytes = 0.9))
@@ -506,6 +609,7 @@ private fun SettingsScreenPreview(){
             onMobileDataSwitched = {},
             onAutoUploadSwitched = {},
             onSaveClicked = {textIp, folderName ->},
+            onFrequencySelected = {},
             modifier = Modifier.weight(3f)
         )
         DevInfoCard()

@@ -3,7 +3,7 @@ package com.example.homealbum.data
 import android.net.Uri
 import androidx.core.net.toUri
 import com.example.homealbum.dao.MediaItemDao
-import com.example.homealbum.model.FileUploadInfo
+import com.example.homealbum.model.StoredMediaInfo
 import com.example.homealbum.model.MediaItem
 import com.example.homealbum.model.MediaItemUriHash
 import com.example.homealbum.model.UploadStatus
@@ -13,10 +13,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 interface UploadQueueRepository{
-    val uploadInfo: Flow<List<FileUploadInfo>>
+    val storedMediaInfo: Flow<List<StoredMediaInfo>>
     suspend fun addMediaItemsToDb(mediaItemList: List<MediaItem>)
     suspend fun deleteMediaItemFromDb(uriSet: Set<Uri>)
-    suspend fun updateMediaItemStatus(uri: Uri, status: UploadStatus, fileHash: String?, workerId: String)
+    suspend fun updateMediaItemStatus(uri: Uri, status: UploadStatus, fileHash: String?, workerId: String, serverFolder: String? = null)
     suspend fun updateMediaItemStatus(uri: Uri, status: UploadStatus, workerId: String)
     suspend fun getPendingUploads(uploadStatus: UploadStatus, workerId: String): List<MediaItemUriHash>
     suspend fun prepareFilesForUpload(uriList: List<Uri>, status: UploadStatus, workerId: String)
@@ -25,18 +25,25 @@ interface UploadQueueRepository{
     suspend fun getAllUris(): List<Uri>
     suspend fun updateFileHash(uri: Uri, fileHash: String?)
     suspend fun getAllFileHashes(): List<String>
-    suspend fun updateMediaItemStatusByHash(fileHashList: List<String>, status: UploadStatus)
     suspend fun updateMediaItemStatusByUri(uri: String, status: UploadStatus)
     suspend fun prepareFilesForAutoUpload(status: UploadStatus, workerId: String)
-    suspend fun restoreStatusAutoUploadCancelled(status: UploadStatus)
+    suspend fun resetInProgressUploads(status: UploadStatus)
+    suspend fun updateLocationLabel(uri: Uri, locationLabel: String)
+    suspend fun updateMediaItemStatusAndFolderByHash(
+        fileHashList: List<String>,
+        status: UploadStatus,
+        serverFolder: String?
+    )
 }
 class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRepository{
-    override val uploadInfo: Flow<List<FileUploadInfo>> =
+    override val storedMediaInfo: Flow<List<StoredMediaInfo>> =
         mediaItemDao.observeAllMediaItems().map { entities ->
             entities.map {
-                FileUploadInfo(
+                StoredMediaInfo(
                     uri = it.uri.toUri(),
-                    uploadStatus = it.uploadStatus
+                    uploadStatus = it.uploadStatus,
+                    locationLabel = it.locationLabel,
+                    serverFolder = it.serverFolder
                 )
             }
         }
@@ -67,10 +74,16 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
         uri: Uri,
         status: UploadStatus,
         fileHash: String?,
-        workerId: String
+        workerId: String,
+        serverFolder: String?
     ) {
         withContext(Dispatchers.IO){
-            mediaItemDao.updateMediaItemStatus(uri.toString(), status, fileHash, workerId)
+            mediaItemDao.updateMediaItemStatus(
+                uri.toString(),
+                status,
+                fileHash,
+                serverFolder,
+                workerId)
         }
     }
 
@@ -146,15 +159,6 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
         mediaItemDao.getAllFileHashes()
     }
 
-    override suspend fun updateMediaItemStatusByHash(
-        fileHashList: List<String>,
-        status: UploadStatus
-    ) {
-        withContext(Dispatchers.IO){
-            mediaItemDao.updateMediaItemStatusByFileHash(fileHashList, status)
-        }
-    }
-
     override suspend fun updateMediaItemStatusByUri(
         uri: String,
         status: UploadStatus
@@ -173,9 +177,32 @@ class LocalUploadQueueRepository(val mediaItemDao: MediaItemDao) : UploadQueueRe
         }
     }
 
-    override suspend fun restoreStatusAutoUploadCancelled(status: UploadStatus) {
+    override suspend fun resetInProgressUploads(status: UploadStatus) {
         withContext(Dispatchers.IO){
-            mediaItemDao.restoreStatusAutoUploadCancelled(status)
+            mediaItemDao.resetInProgressUploads(status)
+        }
+    }
+
+    override suspend fun updateLocationLabel(uri: Uri, locationLabel: String) {
+        withContext(Dispatchers.IO){
+            mediaItemDao.updateLocationLabel(uri.toString(), locationLabel)
+        }
+    }
+
+    override suspend fun updateMediaItemStatusAndFolderByHash(
+        fileHashList: List<String>,
+        status: UploadStatus,
+        serverFolder: String?
+    ) {
+        if (fileHashList.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            fileHashList.chunked(500).forEach { hashChunk ->
+                mediaItemDao.updateMediaItemStatusAndFolderByFileHash(
+                    fileHashes = hashChunk,
+                    status = status,
+                    serverFolder = serverFolder
+                )
+            }
         }
     }
 }

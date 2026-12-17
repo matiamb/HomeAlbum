@@ -14,8 +14,8 @@ android {
         applicationId = "com.example.homealbum"
         minSdk = 28
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.4.1-beta.1"
+        versionCode = 6
+        versionName = "0.5.0-beta.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -66,6 +66,7 @@ dependencies {
     implementation(libs.converter.gson)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.logging.interceptor)
+    implementation(libs.androidx.exifinterface)
 
     implementation(libs.androidx.room3.runtime)
     ksp(libs.androidx.room3.compiler)

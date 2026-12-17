@@ -4,10 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
-import com.example.homealbum.model.FileToUpload
 import com.example.homealbum.model.UploadResult
 import com.example.homealbum.network.ServerApiService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
@@ -19,14 +19,14 @@ import okhttp3.ResponseBody
 import okio.BufferedSink
 import okio.source
 import retrofit2.Response
+import java.io.IOException
 import java.security.MessageDigest
+import java.security.NoSuchAlgorithmException
 
 interface ImageScreenRepository {
-    suspend fun checkIfPhotoExist(uri: Uri): Response<ResponseBody>
     suspend fun uploadPhoto(fileUriString: String, fileHash: String? = null): UploadResult
     suspend fun deleteMediaFile(uriList: List<Uri>): Response<ResponseBody>
-    suspend fun uploadMultipleFiles(uriList: List<Uri>): Response<ResponseBody>
-    suspend fun syncMediaFiles(fileHashList: List<String>): List<String>
+    suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse
     suspend fun getFileHash(uri: Uri): String?
 }
 
@@ -35,15 +35,6 @@ class NetworkPhotoRepository(
     private val offlineSettingsRepository: SettingsRepository,
     private val context: Context
 ) : ImageScreenRepository{
-
-    override suspend fun checkIfPhotoExist(uri: Uri): Response<ResponseBody> = withContext(Dispatchers.IO){
-        val fileHash = getFileHash(uri)
-        val settings = offlineSettingsRepository.userSettingsFlow.first()
-        val serverIp = settings.serverIp
-        val dynamicUrl = serverIp.trimEnd('/')
-        val endpoint = "http://$dynamicUrl/api/v1/media/exists"
-        serverApiService.checkIfPhotoExist(endpoint, fileHash)
-    }
 
     override suspend fun uploadPhoto(
         fileUriString: String,
@@ -76,7 +67,7 @@ class NetworkPhotoRepository(
 
         }
         val filePart = MultipartBody.Part.createFormData("file", fileName, mediaRequestBody)
-        val uploadResult = UploadResult(fileHash, null)
+        val uploadResult = UploadResult(fileHash, null, folderName)
         uploadResult.serverResponse = serverApiService.uploadPhoto(
             file = filePart,
             savedUrl = endpoint,
@@ -96,60 +87,13 @@ class NetworkPhotoRepository(
         serverApiService.deleteMediaFile(endpoint, hashList)
     }
 
-    override suspend fun uploadMultipleFiles(uriList: List<Uri>) = withContext(Dispatchers.IO){
-        val settings = offlineSettingsRepository.userSettingsFlow.first()
-        val serverIp = settings.serverIp
-        val folderName = settings.serverFolderName
-        val fileToUploadList = mutableListOf<FileToUpload>()
-        val folderRequestBody = folderName.toRequestBody("text/plain".toMediaTypeOrNull())
-
-        val dynamicUrl = serverIp.trimEnd('/')
-        val endpoint = "http://$dynamicUrl/api/v1/media/multipleUpload"
-        if (serverIp.isBlank()){
-            throw IllegalArgumentException("Please enter a valid ip")
-        }
-        for (uri in uriList){
-            val fileHash = getFileHash(uri)
-            val contentResolver = context.contentResolver
-            val mimeType = contentResolver.getType(uri) ?: "application/octet_stream"
-            val fileName = getFileNameFromUri(context, uri) ?: "unnamed_file"
-
-            val mediaRequestBody = object : RequestBody() {
-                override fun contentType(): MediaType? = mimeType.toMediaTypeOrNull()
-
-                override fun writeTo(sink: BufferedSink) {
-                    contentResolver.openInputStream(uri)?.use { inputStream ->
-                        sink.writeAll(inputStream.source())
-                    }
-                }
-
-            }
-            val filePart = MultipartBody.Part.createFormData("file", fileName, mediaRequestBody)
-            fileToUploadList.add(
-                FileToUpload(
-                    filePart = filePart,
-                    fileHash = fileHash!!
-                )
-            )
-        }
-        val files = fileToUploadList.map { it.filePart }
-        val hashes = fileToUploadList.map { it.fileHash }
-        serverApiService.uploadMultipleFiles(
-            fileList = files,
-            savedUrl = endpoint,
-            fileHashList = hashes,
-            folderName = folderRequestBody
-        )
-    }
-
-    override suspend fun syncMediaFiles(fileHashList: List<String>): List<String> = withContext(Dispatchers.IO){
+    override suspend fun syncMediaFiles(fileHashList: List<String>): SyncResponse = withContext(Dispatchers.IO){
         val settings = offlineSettingsRepository.userSettingsFlow.first()
         val serverIp = settings.serverIp
         val dynamicUrl = serverIp.trimEnd('/')
         val endpoint = "http://$dynamicUrl/api/v1/media/sync"
         val syncRequest = SyncRequest(fileHashList)
-        val serverResponse = serverApiService.syncFiles(endpoint, syncRequest)
-        serverResponse.missingHashes
+        serverApiService.syncFiles(endpoint, syncRequest)
     }
     private fun getFileNameFromUri(
         context: Context,
@@ -181,13 +125,17 @@ class NetworkPhotoRepository(
                     val buffer = ByteArray(8 * 1024)
                     var bytesRead: Int
                     while (inputStream.read(buffer).also { bytesRead = it } != -1){
+                        ensureActive()
                         digest.update(buffer, 0, bytesRead)
                     }
                 }
                 val hashBytes = digest.digest()
                 hashBytes.joinToString(""){"%02x".format(it)}
-            } catch (e: Exception){
-                e.printStackTrace()
+            } catch (e: IOException){
+                null
+            } catch (e: SecurityException){
+                null
+            } catch (e: NoSuchAlgorithmException){
                 null
             }
         }

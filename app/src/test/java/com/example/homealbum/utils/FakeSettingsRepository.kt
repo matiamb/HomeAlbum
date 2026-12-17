@@ -1,6 +1,7 @@
 package com.example.homealbum.utils
 
 import com.example.homealbum.data.SettingsRepository
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.DiskSpace
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UserSettings
@@ -47,6 +48,9 @@ class FakeSettingsRepository : SettingsRepository{
         _userSettingsFlow.value = _userSettingsFlow.value.copy(
             isBackupEnabled = isBackupEnabled
         )
+        if (!isBackupEnabled) {
+            _serverConnectionFlow.value = ServerConnectionStatus.FAILED
+        }
     }
 
     override suspend fun checkServerConnection(serverIp: String): Response<ResponseBody> {
@@ -77,6 +81,12 @@ class FakeSettingsRepository : SettingsRepository{
     override suspend fun saveAutomaticBackupEnabled(isAutomaticBackupEnabled: Boolean) {
         _userSettingsFlow.value = _userSettingsFlow.value.copy(
             isAutomaticBackupEnabled = isAutomaticBackupEnabled
+        )
+    }
+
+    override suspend fun saveAutoUploadFrequency(frequency: AutoUploadFrequency) {
+        _userSettingsFlow.value = _userSettingsFlow.value.copy(
+            autoUploadFrequency = frequency
         )
     }
 
