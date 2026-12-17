@@ -133,6 +133,10 @@ class SettingsViewModel(
     fun saveAutoUploadFrequency(frequency: AutoUploadFrequency){
         viewModelScope.launch {
             settingsRepository.saveAutoUploadFrequency(frequency)
+            val currentSettings = getCurrentUserSettings()
+            if (currentSettings.isBackupEnabled && currentSettings.isAutomaticBackupEnabled){
+                coordinatorUploadScheduler.scheduleSyncUpload(generateWorkerId(), frequency = frequency)
+            }
         }
     }
     private suspend fun scheduleAutoUpload(){
@@ -140,7 +144,7 @@ class SettingsViewModel(
         if (userSettings.isBackupEnabled && userSettings.isAutomaticBackupEnabled){
             val workerId = generateWorkerId()
             uploadQueueRepository.prepareFilesForAutoUpload(UploadStatus.PENDING, workerId)
-            coordinatorUploadScheduler.scheduleSyncUpload(workerId)
+            coordinatorUploadScheduler.scheduleSyncUpload(workerId, userSettings.autoUploadFrequency)
         }
     }
     init {

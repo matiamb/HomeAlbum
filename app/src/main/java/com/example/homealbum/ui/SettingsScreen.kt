@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
@@ -191,43 +192,59 @@ private fun SettingItemCard(
                 text = stringResource(R.string.settings),
                 style = MaterialTheme.typography.displayLarge
             )
-            OptionSwitch(
-                optionText = R.string.enable_local_server_backup,
-                checked = settingsState.isBackupEnabled,
-                onCheckedChange = {value ->
-                    haptic.performHapticFeedback(
-                        hapticFeedbackType = HapticFeedbackType.ToggleOn
-                    )
-                    onBackupSwitched(value)
-                }
-            )
-            if (settingsState.isBackupEnabled){
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 OptionSwitch(
-                    optionText = R.string.switch_enable_automatic_uploads,
-                    checked = settingsState.isAutomaticBackupEnabled,
-                    onCheckedChange = { value ->
+                    optionText = R.string.enable_local_server_backup,
+                    checked = settingsState.isBackupEnabled,
+                    onCheckedChange = {value ->
                         haptic.performHapticFeedback(
                             hapticFeedbackType = HapticFeedbackType.ToggleOn
                         )
-                        onAutoUploadSwitched(value)
+                        onBackupSwitched(value)
                     }
                 )
-                AutoUploadFrequencySelector(
-                    enabled = settingsState.isAutomaticBackupEnabled,
-                    initialFrequency = settingsState.autoUploadFrequency,
-                    onFrequencySelected = onFrequencySelected
+                AnimatedVisibility(
+                    visible = settingsState.isBackupEnabled
+                ) {
+                    OptionSwitch(
+                        optionText = R.string.switch_enable_automatic_uploads,
+                        checked = settingsState.isAutomaticBackupEnabled,
+                        onCheckedChange = { value ->
+                            haptic.performHapticFeedback(
+                                hapticFeedbackType = HapticFeedbackType.ToggleOn
+                            )
+                            onAutoUploadSwitched(value)
+                        }
+                    )
+                }
+                AnimatedVisibility(
+                    visible = settingsState.isAutomaticBackupEnabled
+                ) {
+                    AutoUploadFrequencySelector(
+                        enabled = settingsState.isBackupEnabled && settingsState.isAutomaticBackupEnabled,
+                        initialFrequency = settingsState.autoUploadFrequency,
+                        onValueChanged = {
+                            haptic.performHapticFeedback(
+                                hapticFeedbackType = HapticFeedbackType.KeyboardTap
+                            )
+                        },
+                        onFrequencySelected = onFrequencySelected
+                    )
+                }
+                OptionSwitch(
+                    optionText = R.string.allow_upload_using_mobile_data,
+                    checked = settingsState.allowUploadMobileData,
+                    onCheckedChange = {value ->
+                        haptic.performHapticFeedback(
+                            hapticFeedbackType = HapticFeedbackType.ToggleOn
+                        )
+                        onMobileDataSwitched(value)
+                    }
                 )
             }
-            OptionSwitch(
-                optionText = R.string.allow_upload_using_mobile_data,
-                checked = settingsState.allowUploadMobileData,
-                onCheckedChange = {value ->
-                    haptic.performHapticFeedback(
-                        hapticFeedbackType = HapticFeedbackType.ToggleOn
-                    )
-                    onMobileDataSwitched(value)
-                }
-            )
+
             TextField(
                 value = textIp,
                 onValueChange = { newText -> textIp = newText},
@@ -498,6 +515,7 @@ private fun DevInfoCard(
 private fun AutoUploadFrequencySelector(
     enabled: Boolean,
     initialFrequency: AutoUploadFrequency,
+    onValueChanged: () -> Unit,
     onFrequencySelected: (AutoUploadFrequency) -> Unit,
     modifier: Modifier = Modifier
 ){
@@ -520,6 +538,7 @@ private fun AutoUploadFrequencySelector(
             value = sliderValue,
             onValueChange = { index ->
                 sliderValue = index
+                onValueChanged()
             },
             valueRange = 0f..AutoUploadFrequency.entries.lastIndex.toFloat(),
             onValueChangeFinished = {
@@ -575,7 +594,7 @@ private fun frequencyLabelRes(frequency: AutoUploadFrequency): Int {
 @Preview(showSystemUi = true)
 @Composable
 private fun SettingsScreenPreview(){
-    val settingsState = UserSettings("","", true, false, true)
+    val settingsState = UserSettings("","", true, false, false)
     val settingsUiState = SettingsUiState(
         serverConnectionStatus = ServerConnectionStatus.CONNECTED,
         serverDiskSpace = DiskSpace(1.0, availableSpaceBytes = 0.1, usedSpaceBytes = 0.9))
