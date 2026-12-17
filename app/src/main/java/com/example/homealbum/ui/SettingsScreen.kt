@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,11 +27,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,20 +56,19 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.homealbum.R
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.DiskSpace
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UserSettings
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -149,7 +154,7 @@ fun SettingsScreen(
 
 }
 @Composable
-fun SettingItemCard(
+private fun SettingItemCard(
     settingsState: UserSettings,
     settingsUiState: SettingsUiState,
     onBackupSwitched: (Boolean) -> Unit,
@@ -202,6 +207,11 @@ fun SettingItemCard(
                         )
                         onAutoUploadSwitched(value)
                     }
+                )
+                AutoUploadFrequencySelector(
+                    enabled = settingsState.isAutomaticBackupEnabled,
+                    initialFrequency = AutoUploadFrequency.DAILY,
+                    onFrequencySelected = {}
                 )
             }
             OptionSwitch(
@@ -321,7 +331,7 @@ fun SettingItemCard(
     }
 }
 @Composable
-fun OptionSwitch(
+private fun OptionSwitch(
     optionText: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -351,7 +361,7 @@ fun OptionSwitch(
     }
 }
 @Composable
-fun ServerStorageItem(
+private fun ServerStorageItem(
     settingsUiState: SettingsUiState,
     modifier: Modifier = Modifier
     ){
@@ -386,7 +396,7 @@ fun ServerStorageItem(
     }
 }
 @Composable
-fun DevInfoCard(
+private fun DevInfoCard(
     modifier: Modifier = Modifier
 ){
     ElevatedCard(
@@ -478,6 +488,62 @@ fun DevInfoCard(
 
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AutoUploadFrequencySelector(
+    enabled: Boolean,
+    initialFrequency: AutoUploadFrequency,
+    onFrequencySelected: (AutoUploadFrequency) -> Unit,
+    modifier: Modifier = Modifier
+){
+    var sliderValue by remember(initialFrequency) {
+        mutableFloatStateOf(initialFrequency.ordinal.toFloat())
+    }
+    val steps = AutoUploadFrequency.entries.size - 2
+    val frequencyLabel = stringResource(
+        frequencyLabelRes(AutoUploadFrequency.entries[sliderValue.roundToInt()])
+    )
+    val mutableInteractionSource = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.SpaceEvenly
+    ) {
+        Text(
+            text = stringResource(R.string.auto_upload_frequency_label, frequencyLabel)
+        )
+        Slider(
+            value = sliderValue,
+            onValueChange = { index ->
+                sliderValue = index
+            },
+            valueRange = 0f..AutoUploadFrequency.entries.lastIndex.toFloat(),
+            onValueChangeFinished = {
+                val selectedFrequency = AutoUploadFrequency.entries[sliderValue.roundToInt()]
+                if (selectedFrequency != initialFrequency){
+                    onFrequencySelected(selectedFrequency)
+                }
+            },
+            steps = steps,
+            enabled = enabled,
+            track = {sliderState ->
+                SliderDefaults.Track(
+                sliderState,
+                modifier = Modifier.height(8.dp),
+                    enabled = enabled
+                )
+            },
+            thumb = {sliderState ->
+                SliderDefaults.Thumb(
+                    interactionSource = mutableInteractionSource,
+                    modifier = Modifier.height(28.dp),
+                    enabled = enabled
+                )
+            },
+            interactionSource = mutableInteractionSource
+        )
+    }
+}
 fun Context.getAppVersionName(): String? {
     return try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -493,10 +559,19 @@ fun Context.getAppVersionName(): String? {
         "Unknown"
     }
 }
+@StringRes
+private fun frequencyLabelRes(frequency: AutoUploadFrequency): Int {
+    return when (frequency) {
+        AutoUploadFrequency.TWICE_A_DAY -> R.string.auto_upload_frequency_twice_a_day
+        AutoUploadFrequency.DAILY -> R.string.auto_upload_frequency_daily
+        AutoUploadFrequency.THREE_DAYS -> R.string.auto_upload_frequency_three_days
+        AutoUploadFrequency.WEEKLY -> R.string.auto_upload_frequency_weekly
+    }
+}
 @Preview(showSystemUi = true)
 @Composable
 private fun SettingsScreenPreview(){
-    val settingsState = UserSettings("","", false, false, false)
+    val settingsState = UserSettings("","", true, false, true)
     val settingsUiState = SettingsUiState(
         serverConnectionStatus = ServerConnectionStatus.CONNECTED,
         serverDiskSpace = DiskSpace(1.0, availableSpaceBytes = 0.1, usedSpaceBytes = 0.9))
