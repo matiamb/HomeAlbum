@@ -141,6 +141,9 @@ fun SettingsScreen(
                         onAutoUploadSwitched = { value ->
                             settingsViewModel.saveAutomaticBackup(value)
                         },
+                        onFrequencySelected = { freq ->
+                            settingsViewModel.saveAutoUploadFrequency(freq)
+                        },
                         modifier = Modifier.weight(3f)
                     )
                     DevInfoCard(
@@ -161,6 +164,7 @@ private fun SettingItemCard(
     onMobileDataSwitched: (Boolean) -> Unit,
     onSaveClicked: (String, String) -> Unit,
     onAutoUploadSwitched: (Boolean) -> Unit,
+    onFrequencySelected: (AutoUploadFrequency) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var textIp by remember(settingsState.serverIp) { mutableStateOf(settingsState.serverIp) }
@@ -210,8 +214,8 @@ private fun SettingItemCard(
                 )
                 AutoUploadFrequencySelector(
                     enabled = settingsState.isAutomaticBackupEnabled,
-                    initialFrequency = AutoUploadFrequency.DAILY,
-                    onFrequencySelected = {}
+                    initialFrequency = settingsState.autoUploadFrequency,
+                    onFrequencySelected = onFrequencySelected
                 )
             }
             OptionSwitch(
@@ -586,6 +590,7 @@ private fun SettingsScreenPreview(){
             onMobileDataSwitched = {},
             onAutoUploadSwitched = {},
             onSaveClicked = {textIp, folderName ->},
+            onFrequencySelected = {},
             modifier = Modifier.weight(3f)
         )
         DevInfoCard()

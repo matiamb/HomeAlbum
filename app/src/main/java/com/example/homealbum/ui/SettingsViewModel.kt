@@ -10,6 +10,7 @@ import com.example.homealbum.HomeAlbumApplication
 import com.example.homealbum.R
 import com.example.homealbum.data.SettingsRepository
 import com.example.homealbum.data.UploadQueueRepository
+import com.example.homealbum.model.AutoUploadFrequency
 import com.example.homealbum.model.ServerConnectionStatus
 import com.example.homealbum.model.UploadStatus
 import com.example.homealbum.model.UserSettings
@@ -127,6 +128,11 @@ class SettingsViewModel(
                 coordinatorUploadScheduler.cancelCoordinator()
                 uploadQueueRepository.resetInProgressUploads(UploadStatus.NOT_UPLOADED)
             }
+        }
+    }
+    fun saveAutoUploadFrequency(frequency: AutoUploadFrequency){
+        viewModelScope.launch {
+            settingsRepository.saveAutoUploadFrequency(frequency)
         }
     }
     private suspend fun scheduleAutoUpload(){
